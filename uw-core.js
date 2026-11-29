@@ -104,7 +104,7 @@ window.UW = (function () {
       app.log.unshift({ t: '09/3' + (n % 2) + '/2026, 05:20:01 PM', who: m.by, text: 'submitted the ' + label(id) + ' case', ic: 'send', detail: app.cases[id].caseId + ' · Underwriting Review', id: id });
     });
     // Service updates: changes to a service that is already active, each as patches that are applied when approved.
-    const tierName = k => k === 'local' ? 'Local rates' : k.indexOf('intl-') === 0 ? 'International rate (' + k.slice(5) + ')' : k === 'selling' ? 'Selling rate' : k;
+    const tierName = k => k === 'local' ? 'Local rates' : k.indexOf('intl-') === 0 ? 'International rate (' + k.slice(5) + ')' : k === 'selling' ? 'Selling rate' : k === 'wallet-onus' ? 'Wallet on-us rate' : k === 'wallet-offus' ? 'Wallet off-us rate' : k;
     const txt = r => r ? r.rate + '% + ' + r.fee + ' EGP' : 'Not set';
     (m.upd || []).forEach((u, i) => {
       const sv = app.svc[u.svc], key = 'upd:' + (i + 1);
@@ -126,7 +126,7 @@ window.UW = (function () {
     /* POS terminals are requested on their own: a separate case, reviewed by the Underwriting agents like every other case. An application with a POS service has one. */
     (m.terms || (app.order.some(id => chOf(id) === 'POS') ? [{ st: 'Approved', qty: 2, h: 90 }] : [])).forEach((t, i) => {
       const key = 'term:' + (i + 1);
-      app.terms.push({ n: i + 1, key: key, caseId: 'CASE-' + (++c), status: t.st, qty: t.qty, type: t.type || 'Smart POS', note: t.note || '', by: m.by, role: 'Salesperson', at: '10/19/2026, 10:00:00 AM', since: iso(t.h || 20),
+      app.terms.push({ n: i + 1, key: key, caseId: 'CASE-' + (++c), status: t.st, qty: t.qty, type: t.type || 'Smart POS', locations: t.locations || [], note: t.note || '', by: m.by, role: 'Salesperson', at: '10/19/2026, 10:00:00 AM', since: iso(t.h || 20),
         reject: t.st === 'Rejected' ? { by: 'Rana Adel', role: 'Underwriting', comment: t.why, at: '10/20/2026, 11:30:00 AM' } : undefined, decision: t.st === 'Approved' ? { by: 'Rana Adel', at: '10/20/2026, 09:10:00 AM' } : undefined });
       app.log.unshift({ t: '10/19/2026, 10:00:00 AM', who: m.by, text: 'requested ' + t.qty + ' POS terminals', ic: 'device', id: key });
     });
@@ -203,7 +203,7 @@ window.UW = (function () {
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 5 }, { id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 9 }] },
     { name: 'Sharm Diving Center', industry: 'Travel & Tourism', email: 'hana@sharmdiving.com', phone: '+20 111 702 2020', by: 'Nour Hamdy', at: '23 Oct 2026', web: 'www.sharmdiving.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 14 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 28, sell: 1.0 }] },
-    { name: 'Port Said Electronics', terms: [{ st: 'Pending Review', qty: 3, h: 30 }], industry: 'Retail & E-commerce', email: 'tarek@pselectronics.com', phone: '+20 122 703 3030', by: 'Mostafa Khaled', at: '24 Oct 2026', web: 'www.pselectronics.com', store: 'port.jpg', docs: DOCS_POS.concat(DOCS_ON).concat(DOCS_BM),
+    { name: 'Port Said Electronics', terms: [{ st: 'Pending Review', qty: 3, h: 30, locations: ['Port Said, El Gomhoreya St. branch', 'Port Fouad, Sea Road branch'] }], industry: 'Retail & E-commerce', email: 'tarek@pselectronics.com', phone: '+20 122 703 3030', by: 'Mostafa Khaled', at: '24 Oct 2026', web: 'www.pselectronics.com', store: 'port.jpg', docs: DOCS_POS.concat(DOCS_ON).concat(DOCS_BM),
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 3 }, { id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 46 }] },
     { name: 'Mansoura Medical Supplies', industry: 'Healthcare / Pharmacy', email: 'dina@mansouramed.com', phone: '+20 100 704 4040', by: 'Karim Zaki', at: '24 Oct 2026', web: 'www.mansouramed.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 8 }, { id: 'Online Souhoola', model: 'PF', st: 'Underwriting Review', h: 60, sell: 1.0 }] },
@@ -222,7 +222,7 @@ window.UW = (function () {
   ];
   /* Demo data saved in a visitor's browser by an older version lacks newer fields (MID, pricing detail, new applications), so it is
      reseeded when the version changes. Decisions made on the demo applications are lost when that happens. */
-  const DEMO_VER = 23;
+  const DEMO_VER = 25;
   function seedDemo(force) {
     const cur = j(DEMO_KEY);
     if (!force && cur && cur.__v === DEMO_VER) return;
@@ -300,7 +300,7 @@ window.UW = (function () {
   function buildTerm(s, x) {
     const k = keyOf(s, x.key), l = local(k), since = x.since ? Date.parse(x.since) : CLOCK, hours = Math.max(0, (CLOCK - since) / 36e5), open = x.status === 'Pending Review';
     return { type: 'terminals', kind: 'terminals', caseType: TYPE.terminals, key: k, id: gid(s, x.key), sid: x.key, mid: midOf(s), caseId: x.caseId, status: x.status, ustatus: x.status, appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
-      service: 'POS terminals · ' + x.qty, channel: 'POS', qty: x.qty, termType: x.type || '', note: x.note || '', banks: [], changes: [], submittedBy: x.by || s.submittedBy, submittedAt: x.at || s.submittedAt,
+      service: 'POS terminals · ' + x.qty, channel: 'POS', qty: x.qty, termType: x.type || '', locations: x.locations || (x.location ? [x.location] : []), note: x.note || '', banks: [], changes: [], submittedBy: x.by || s.submittedBy, submittedAt: x.at || s.submittedAt,
       since: new Date(since).toISOString(), hours: hours, sla: open ? TERM_SLA : 0, late: open && hours > TERM_SLA, reject: x.reject || null, decision: x.decision || null, assignee: l.assignee, local: l };
   }
   const termOf = (s, c) => (s.terms || []).filter(x => x.key === c.sid)[0];

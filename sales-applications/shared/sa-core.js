@@ -99,6 +99,11 @@
   ];
   const INTL = c => ({ key: 'intl-' + c, label: 'International rate (' + c + ')', short: 'International ' + c, fee: 3, std: 2.5, mgr: 2, head: 1.5, cur: c });
   const SELLING = { key: 'selling', label: 'Selling rate', fee: 1.5, std: 1, mgr: 0.75, head: 0.5 };
+  /* Wallet advanced rates: on-us (the wallet's own network) and off-us, each on its own, starting at the selling rate. */
+  const WALLET_ADV = [
+    { key: 'wallet-onus', label: 'Wallet on-us rate', short: 'Wallet on-us', fee: 1.5, std: 1, mgr: 0.75, head: 0.5 },
+    { key: 'wallet-offus', label: 'Wallet off-us rate', short: 'Wallet off-us', fee: 1.5, std: 1, mgr: 0.75, head: 0.5 }
+  ];
   const MODEL_F = { PF: 1, PSP: 1.1 };
   const BANK_F = {
     'National Bank of Egypt': { 'Retail & E-commerce': .96, 'Food & Beverage': 1.05, 'Healthcare / Pharmacy': .98, Education: .94, 'Travel & Tourism': 1.04, 'Professional Services': .97, 'Technology / SaaS': .95, 'Real Estate': 1.02, Automotive: 1, 'Fashion & Beauty': .99, 'Entertainment & Media': 1.03, 'Non-profit / NGO': .92, 'Financial Services': 1.06, Insurance: 1.01, Marketplace: .97, 'Logistics & Delivery': 1.02 },
@@ -171,8 +176,11 @@
 
   /* ---------- Pricing ---------- */
   const acts = () => S.activities.slice();
+  const isWallet = id => nmOf(id) === 'Wallet';
+  /* Services with advanced rates: Card on PF (local rate or each domestic rate) and Wallet (selling rate or on-us and off-us). */
+  const advOk = id => !!S.svc[id] && ((isCard(id) && S.svc[id].model === 'PF') || isWallet(id));
   function tiersFor(id, line) {
-    if (!isCard(id)) return [SELLING];
+    if (!isCard(id)) return isWallet(id) && line.adv ? WALLET_ADV.slice() : [SELLING];
     const c = S.svc[id], cur = c.model === 'PSP' ? (c.currencies.length ? c.currencies : ['EGP']) : ['EGP'];
     if (c.model === 'PF' && !line.adv) return [LOCAL].concat(cur.map(INTL));
     if (c.model === 'PF') return DOMESTIC.map(t => Object.assign({}, t, { fee: LOCAL.fee, std: LOCAL.std, mgr: LOCAL.mgr, head: LOCAL.head })).concat(cur.map(INTL));
@@ -281,7 +289,7 @@
   }
   function applyRule(id, li, rule, adv) {
     const c = S.svc[id], line = c.lines[li];
-    if (isCard(id)) line.adv = !!adv;
+    if (advOk(id)) line.adv = !!adv;
     if (needsBank(id) && rule.bank) line.bank = rule.bank;
     line.rates = {};
     tiersFor(id, line).forEach(t => { const v = ruleRate(rule, t); line.rates[t.key] = { rate: String(v.rate), fee: String(v.fee) }; });
@@ -503,7 +511,7 @@
   }
   function openPricing(id, li) {
     const c = S.svc[id], line = c.lines[li];
-    let adv = isCard(id) && c.model === 'PF' ? !!line.adv : false;
+    let adv = advOk(id) ? !!line.adv : false;
     const usedBanks = c.lines.filter((l, i) => i !== li).map(l => l.bank).filter(Boolean);
     let sel = null, state = 'loading';
     const showBank = needsBank(id);
@@ -517,7 +525,7 @@
           if (state === 'loading') { api.body.innerHTML = `<div class="rscroll"><table class="rtbl"><tbody>${[1, 2, 3].map(() => `<tr><td colspan="4"><span class="skel-bar"></span></td></tr>`).join('')}</tbody></table></div>`; api.foot.innerHTML = foot(true); return; }
           if (!rs.length) { api.body.innerHTML = `<div class="empty-line">No published pricing rules match this application. You can still type rates manually.</div>`; api.foot.innerHTML = foot(true); bindFoot(); return; }
           const why = rs.length === 1 ? '' : `<div class="why"><p><b>Why these ${rs.length} pricing rules?</b> Each one is defined for <b>${esc(S.entity)}</b> · ${chOf(id)} · ${c.model} · ${nmOf(id)} and is for one of the application's activities (${S.activities.map(esc).join(', ')})${banks.size > 1 ? ', in both banks' : ''}. Rules for other activities are not shown.</p><a class="btn btn-outline btn-sm" href="#" target="_blank" rel="noopener">Open Pricing Rules ${icon('ext', 'ic-14')}</a></div>`;
-          const advbar = isCard(id) && c.model === 'PF' ? `<div class="advbar"><p>${adv ? '<b>Full rates.</b> Each domestic rate is shown on its own, starting at the local rate.' : '<b>Local rates and International rates.</b> The local rate covers every domestic rate.'}</p><label><button type="button" class="sw" role="switch" aria-checked="${adv}" data-adv aria-label="Switch to advanced rates"></button>Switch to advanced rates</label></div>` : '';
+          const advbar = advOk(id) ? `<div class="advbar"><p>${isWallet(id) ? (adv ? '<b>On-us and off-us rates.</b> Each wallet rate is shown on its own, starting at the selling rate.' : '<b>Selling rate.</b> One rate covers on-us and off-us wallet payments.') : adv ? '<b>Full rates.</b> Each domestic rate is shown on its own, starting at the local rate.' : '<b>Local rates and International rates.</b> The local rate covers every domestic rate.'}</p><label><button type="button" class="sw" role="switch" aria-checked="${adv}" data-adv aria-label="Switch to advanced rates"></button>Switch to advanced rates</label></div>` : '';
           const cell = (r, t) => { const v = ruleRate(r, t); return `<td class="rate num"><b>${fmtN(v.rate)}%</b> + ${fmtN(v.fee)} EGP</td>`; };
           if (rs.length === 1 && !showBank) {
             const r = rs[0]; sel = r.id;
@@ -1312,28 +1320,33 @@ ${docNo(n)}
   const termName = t => `POS terminals · ${t.qty}`;
   function createTermCase(req) {
     const n = S.terms.reduce((m, x) => Math.max(m, x.n), 0) + 1;
-    const t = { n, key: 'term:' + n, caseId: 'CASE-' + String(S.nextCase++).padStart(3, '0'), status: 'Pending Review', qty: req.qty, type: req.type || '', note: req.note || '', by: ME.name, role: ME.role, at: nowStr(), since: new Date(CLOCK).toISOString() };
-    S.terms.push(t); log(`requested ${t.qty} POS terminal${t.qty === 1 ? '' : 's'}`, 'device', [t.type, t.note].filter(Boolean).join(' · '), t.key);
+    const t = { n, key: 'term:' + n, caseId: 'CASE-' + String(S.nextCase++).padStart(3, '0'), status: 'Pending Review', qty: req.qty, type: req.type || '', locations: locsOf(req), note: req.note || '', by: ME.name, role: ME.role, at: nowStr(), since: new Date(CLOCK).toISOString() };
+    S.terms.push(t); log(`requested ${t.qty} POS terminal${t.qty === 1 ? '' : 's'}`, 'device', [t.type].concat(locsOf(t), [t.note]).filter(Boolean).join(' · '), t.key);
     return t;
   }
   function flushTermReq() { const r = stagedTerm(); if (r && !hasTermCase()) createTermCase(r); S.termReq = null; S.terminals = ''; }
   /* The request form: number of terminals (required), terminal type, notes. */
+  const locsOf = r => (r && r.locations ? r.locations : r && r.location ? [r.location] : []).filter(x => String(x || '').trim());
   const termFormHTML = (r, err) => `<div class="fld"><label for="tmQty">Number of terminals</label><input class="inp ${err ? 'err' : ''}" id="tmQty" data-tm="qty" inputmode="numeric" value="${esc(r.qty || '')}" placeholder="e.g. 2"><span class="hint">Whole number, 1 or more.</span>${err ? `<span class="ferr">${icon('warn', 'ic-14')}${err}</span>` : ''}</div>
     <div class="fld"><label for="tmType">Terminal type <span class="opt">(optional)</span></label><select class="sel ${r.type ? '' : 'is-empty'}" id="tmType" data-tm="type"><option value="">Select terminal type</option>${TERM_TYPES.map(x => `<option ${r.type === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
-    <div class="fld"><label for="tmNote">Notes <span class="opt">(optional)</span></label><textarea class="inp" id="tmNote" data-tm="note" placeholder="Delivery location, branch, or anything Operations should know">${esc(r.note || '')}</textarea></div>`;
+    <div class="fld"><span class="lbl" id="tmLocL">Locations <span class="opt">(optional)</span></span><span class="hint" style="margin-top:-4px">Where the terminals will be used or delivered. Add one per branch if needed.</span>
+      ${(r.locations && r.locations.length ? r.locations : ['']).map((x, i) => `<div class="eweb"><label class="sr-only" for="tmLoc${i}">Location ${i + 1}</label><input class="inp" id="tmLoc${i}" data-tm="loc:${i}" value="${esc(x)}" placeholder="e.g. Heliopolis branch, 14 El Hegaz St.">${(r.locations || []).length > 1 ? `<button type="button" class="icon-btn" data-tmloc="rm" data-i="${i}" aria-label="Remove location ${i + 1}">${icon('x', 'ic')}</button>` : ''}</div>`).join('')}
+      <button type="button" class="link-btn" data-tmloc="add" style="align-self:flex-start">${icon('plus', 'ic')}Add another location</button></div>
+    <div class="fld"><label for="tmNote">Notes <span class="opt">(optional)</span></label><textarea class="inp" id="tmNote" data-tm="note" placeholder="Anything Underwriting should know">${esc(r.note || '')}</textarea></div>`;
   const termReqOk = r => /^\d+$/.test(String(r.qty).trim()) && +r.qty >= 1;
   function openTermsRequest({ title, existing, label: btn, save }) {
-    const R = { qty: existing ? existing.qty : '', type: existing ? existing.type || '' : '', note: existing ? existing.note || '' : '' }; let api, tried = false;
+    const R = { qty: existing ? existing.qty : '', type: existing ? existing.type || '' : '', locations: existing ? locsOf(existing).slice() : [], note: existing ? existing.note || '' : '' }; let api, tried = false;
     const draw = () => {
       api.body.innerHTML = `<div class="note">${icon('info', 'ic')}<p>Terminals are not part of the POS method. They are reviewed by the Underwriting team as a separate case, with their own status.</p></div>${termFormHTML(R, tried && !termReqOk(R) ? 'Enter the number of terminals (1 or more)' : '')}`;
       api.foot.innerHTML = `<span class="sp"></span><button type="button" class="btn btn-outline" data-tm="cancel">Cancel</button><button type="button" class="btn btn-primary" data-tm="save">${btn}</button>`;
       api.foot.querySelector('[data-tm=cancel]').onclick = () => api.close();
-      api.foot.querySelector('[data-tm=save]').onclick = () => { tried = true; if (!termReqOk(R)) { draw(); return; } api.close(true); save({ qty: +R.qty, type: R.type, note: String(R.note || '').trim() }); };
+      api.foot.querySelector('[data-tm=save]').onclick = () => { tried = true; if (!termReqOk(R)) { draw(); return; } api.close(true); save({ qty: +R.qty, type: R.type, locations: locsOf(R).map(x => String(x).trim()), note: String(R.note || '').trim() }); };
     };
     drawer({ size: 'md', title, sub: esc(S.merchant.name),
       render(a) {
         api = a; draw();
-        a.body.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.tm; if (k && e.target.tagName !== 'SELECT') R[k] = e.target.value; });
+        a.body.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.tm; if (!k || e.target.tagName === 'SELECT') return; if (k.indexOf('loc:') === 0) { if (!R.locations.length) R.locations = ['']; R.locations[+k.slice(4)] = e.target.value; } else R[k] = e.target.value; });
+        a.body.addEventListener('click', e => { const b = e.target.closest('[data-tmloc]'); if (!b) return; if (!R.locations.length) R.locations = ['']; if (b.dataset.tmloc === 'add') R.locations.push(''); else R.locations.splice(+b.dataset.i, 1); draw(); const n = a.body.querySelector(`#tmLoc${b.dataset.tmloc === 'add' ? R.locations.length - 1 : 0}`); n && n.focus(); });
         a.body.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.tm; if (k && e.target.tagName === 'SELECT') { R[k] = e.target.value; draw(); } });
       } });
   }
@@ -1342,7 +1355,7 @@ ${docNo(n)}
     if (!hasCh('POS') || hasTermCase()) return '';
     const r = stagedTerm();
     return `<div class="tblock ${r ? '' : 'miss'}" id="term"><div class="tb-t"><b>POS terminals</b><span class="tag ${r ? 'ok' : 'req'}">${r ? 'Requested' : 'Required'}</span></div>
-      <p>${r ? `${r.qty} terminal${r.qty === 1 ? '' : 's'}${r.type ? ' · ' + esc(r.type) : ''}. They become their own case when the application is submitted.` : 'Terminals are requested separately from the POS methods. Request them to continue.'}</p>
+      <p>${r ? `${r.qty} terminal${r.qty === 1 ? '' : 's'}${r.type ? ' · ' + esc(r.type) : ''}${locsOf(r).length ? ' · ' + locsOf(r).length + ' location' + (locsOf(r).length === 1 ? '' : 's') : ''}. They become their own case when the application is submitted.` : 'Terminals are requested separately from the POS methods. Request them to continue.'}</p>
       <div class="fa">${r ? `<button type="button" class="btn btn-outline btn-sm" data-act="termReq">Change</button><button type="button" class="btn btn-ghost btn-sm" data-act="termRm">Remove</button>` : `<button type="button" class="btn btn-primary btn-sm" data-act="termReq">${icon('plus', 'ic')}Request terminals</button>`}</div></div>`;
   }
   const termRejectBox = t => { const r = t.reject || {}; return `<div class="rj-box">${icon('xcircle', 'ic-16')}<div><b>Rejected by the Underwriting team</b>${r.comment ? `<p>${esc(r.comment)}</p>` : ''}<p class="rj-h">Change the request and resubmit, or cancel it.</p></div></div>`; };
@@ -1376,7 +1389,7 @@ ${docNo(n)}
       caseDr.api.setTitle('POS terminals request', `${esc(t.caseId)} · ${esc(S.merchant.name)}`);
       caseDr.api.body.innerHTML = `<div class="cd-top"><div class="cd-st">${termChip(t)}<span class="cid">${esc(t.caseId)}</span><span class="tag info">TERMINALS</span><span class="sp"></span>${acts}</div><p class="case-n">${note}</p>${rej ? termRejectBox(t) + (uw ? '' : '<div><button type="button" class="btn btn-primary btn-sm" data-cd="tfix">Edit and resubmit</button></div>') : ''}</div>
         <div class="cd-tabs" role="tablist" aria-label="Case sections"><button type="button" role="tab" aria-selected="${tab === 'details'}" data-cdt="details">Details</button><button type="button" role="tab" aria-selected="${tab === 'log'}" data-cdt="log">Activity log<span class="c">${S.log.filter(e => e.id === key || !e.id).length}</span></button></div>
-        ${tab === 'log' ? `<section class="cd-s">${caseLogHTML(key)}</section>` : `<section class="cd-s"><h3 class="sub-h">Request</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(t.caseId)}</dd><dt>Type</dt><dd>POS terminals</dd><dt>Number of terminals</dt><dd>${t.qty}</dd><dt>Terminal type</dt><dd>${esc(t.type || 'Not set')}</dd>${t.note ? `<dt>Notes</dt><dd>${esc(t.note)}</dd>` : ''}<dt>Application</dt><dd>${appLink()}</dd><dt>Requested by</dt><dd>${esc(t.by)} (${esc(t.role)})</dd><dt>Requested on</dt><dd>${esc(whenStr(t.at))}</dd>${t.decision ? `<dt>Approved by</dt><dd>${esc(t.decision.by)} · ${esc(whenStr(t.decision.at))}</dd>` : ''}</dl></section>`}`;
+        ${tab === 'log' ? `<section class="cd-s">${caseLogHTML(key)}</section>` : `<section class="cd-s"><h3 class="sub-h">Request</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(t.caseId)}</dd><dt>Type</dt><dd>POS terminals</dd><dt>Number of terminals</dt><dd>${t.qty}</dd><dt>Terminal type</dt><dd>${esc(t.type || 'Not set')}</dd><dt>Locations</dt><dd>${locsOf(t).length ? locsOf(t).map(esc).join('<br>') : 'Not set'}</dd>${t.note ? `<dt>Notes</dt><dd>${esc(t.note)}</dd>` : ''}<dt>Application</dt><dd>${appLink()}</dd><dt>Requested by</dt><dd>${esc(t.by)} (${esc(t.role)})</dd><dt>Requested on</dt><dd>${esc(whenStr(t.at))}</dd>${t.decision ? `<dt>Approved by</dt><dd>${esc(t.decision.by)} · ${esc(whenStr(t.decision.at))}</dd>` : ''}</dl></section>`}`;
       const b = caseDr.api.body;
       b.querySelectorAll('[data-cdt]').forEach(x => { x.onclick = () => { caseDr.tab = x.dataset.cdt; draw(); b.scrollTop = 0; }; });
       const on = (sel, fn) => { const x = b.querySelector(sel); if (x) x.onclick = fn; };
@@ -1938,7 +1951,7 @@ ${docNo(n)}
 
   window.SA = {
     get S() { return S; }, reload: load, mount, navIcon, rerender, soft, toast, icon, esc, fmtN, label, chOf, nmOf, isCard, needsBank, multiBank,
-    CHANNELS, SVC_NAMES, SVC_HINT, SERVICES, BANKS, tiersFor, verdict, verdictHTML, flagged, pubText, rateText, sortedRules, bestRule, applyRule, ruleRate,
+    CHANNELS, SVC_NAMES, SVC_HINT, SERVICES, BANKS, advOk, isWallet, tiersFor, verdict, verdictHTML, flagged, pubText, rateText, sortedRules, bestRule, applyRule, ruleRate,
     servicesIssues, svcIssues, svcState, lineIssues, documentsIssues, payoutsIssues, contractsIssues, checklist, openItems, hasCh,
     termsBlock, commentsSection, draftHead, appStatus, appChip, headTop, headActions, caseChip, caseStatus, hasRejectedCase, submitted, isEdit, canEditApp, newIds, startAdding, merchantFields, legalFields, criteriaFields, documentsSection, payoutSection, contractsSection, checklistHTML,
     cardOptions, optsSummary, modelSelect, bankSelect, canAddInst, moneyInputs, moneyParts, sourceHTML, pricingBtnHTML, pricingMissing, openPricing, openJustify, continueFromServices,
