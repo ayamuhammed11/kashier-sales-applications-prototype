@@ -28,6 +28,7 @@ window.UW = (function () {
      Underwriting can set any status at any time, forwards or backwards (setStatus).
      They sit on top of the sales application's own status (Underwriting Review, Bank Submission, Rejected, Live), which the salesperson still sees. */
   const STATUS = {
+    'Pending Approval': { tone: 'warning', sc: 'warn', label: 'Pending Approval' },
     'Underwriting Review': { tone: 'warning', sc: 'warn', label: 'Underwriting Review' },
     'UW Approved': { tone: 'positive', sc: 'ok', label: 'UW Approved' },
     'Pending Review': { tone: 'warning', sc: 'warn', label: 'Pending Review' },
@@ -38,6 +39,7 @@ window.UW = (function () {
     'Rejected by Bank': { tone: 'negative', sc: 'bad', label: 'Rejected by Bank' },
     Approved: { tone: 'positive', sc: 'ok', label: 'Approved' },
     Rejected: { tone: 'negative', sc: 'bad', label: 'Rejected' },
+    Canceled: { tone: 'neutral', sc: 'neu', label: 'Canceled' },
   };
   const ORDER = Object.keys(STATUS);
   /* The status a case shows, from the sales application's status and the little Underwriting adds (stage, and who rejected it). */
@@ -49,7 +51,7 @@ window.UW = (function () {
      a service that is already active. Change KYB/KYC: the business details (name, industry, contact...), with their supporting documents. Add Payout
      Method: the payout methods entered with the first submission (they can't be changed afterwards). A first submission of the business details
      is shown without old values. */
-  const TYPE = { activation: 'Service Activation Request', update: 'Service Update', kyb: 'Change KYB/KYC', payout: 'Add Payout Method', terminals: 'POS Terminals Request' };
+  const TYPE = { activation: 'Service Activation Request', update: 'Service Update', kyb: 'Change KYB/KYC', payout: 'Add Payout Method', terminals: 'POS Terminals Request', rate: 'Rate Approval Request' };
   const isPayLabel = l => /^(Payout method|Primary payout)/.test(l);
   const kycKind = x => (x.changes || []).length && x.changes.every(ch => isPayLabel(ch.label)) ? 'payout' : 'kyb';
   const docsForKyb = c => { const set = [], add = d => { if (set.indexOf(d) < 0) set.push(d); };
@@ -89,6 +91,7 @@ window.UW = (function () {
       app.order.push(id);
       app.svc[id] = { model: sv.model, currencies: ['EGP'], ops: sv.ops || [], notes: sv.notes || '', lines: [{ bank: sv.bank || '', rates: sv.rates || PRICE[nm] || { selling: rate(sv.sell || 1.1, 1.5) }, custom: !!sv.custom }] };
       if (sv.req) { app.svc[id].rateMode = 'request'; app.svc[id].req = sv.req; }
+      if (nm === 'Bank Installments') app.svc[id].lines[0].plans = sv.plans || [3, 6, 12];
       // One rate for every rate type of the service, as the application records them (local and international, or each card scheme).
       if (sv.req) app.svc[id].lines[0].rates = {};
       else if (!sv.rates && window.SA && SA.tiersFor && SA.S) {
@@ -104,6 +107,22 @@ window.UW = (function () {
       if (sv.contract !== false && sv.model === 'PF') app.reqContracts[nm + ' - PF Contract'] = nm.toLowerCase().replace(/\s+/g, '-') + '-pf-contract-signed.pdf';
       app.log.unshift({ t: '10/0' + (1 + (n % 8)) + '/2026, 10:00:00 AM', who: 'System', text: 'moved the ' + label(id) + ' case to Underwriting Review', ic: 'check', id: id });
       app.log.unshift({ t: '09/3' + (n % 2) + '/2026, 05:20:01 PM', who: m.by, text: 'submitted the ' + label(id) + ' case', ic: 'send', detail: app.cases[id].caseId + ' · Underwriting Review', id: id });
+    });
+    /* Rate approval requests: a wallet priced below the published rate, decided by the Sales Manager or Head of Sales in a case of its own. */
+    app.decisions = {}; app.just = {}; app.rateReqs = [];
+    (m.rate || []).forEach((r, i) => {
+      const id = r.svc, sv = app.svc[id]; if (!sv) return;
+      const ln = sv.lines[0]; ln.rates = { selling: rate(r.sell, 1.5) }; ln.custom = true;
+      const k = id + '::' + ln.bank + '::selling', who = APPROVER[r.tier], at = '10/19/2026, 10:00:00 AM', key = 'rate:' + (i + 1);
+      app.just[k] = r.just || 'High expected volume. The merchant has a lower offer from a competitor.';
+      const x = { n: i + 1, key: key, caseId: 'CASE-' + (++c), service: id, status: r.st, approvers: [r.tier], by: m.by, at: at, since: iso(r.h || 20), emails: [{ to: who, email: who.split(' ')[0].toLowerCase() + '@kashier.io', role: r.tier, at: at }] };
+      app.log.unshift({ t: at, who: m.by, text: 'requested approval for 1 rate of ' + label(id), ic: 'send', detail: x.caseId + ' · ' + r.tier, id: key });
+      app.log.unshift({ t: at, who: 'System', text: 'emailed the rate approval request to ' + who + ' (' + r.tier + ')', ic: 'send', detail: x.emails[0].email + ' · ' + x.caseId, id: key });
+      if (r.st === 'Pending Approval') { app.cases[id].status = 'Waiting Rate Approval'; app.cases[id].since = iso(r.h || 20); }
+      else { x.closedAt = '10/20/2026, 09:10:00 AM'; app.decisions[k] = { decision: 'approved', by: who, role: r.tier, comment: '', rate: ln.rates.selling.rate, fee: ln.rates.selling.fee, at: x.closedAt };
+        app.log.unshift({ t: x.closedAt, who: who, text: 'approved Selling rate', ic: 'check', detail: 'Requested ' + r.sell + '% + 1.5 EGP', id: key });
+        app.log.unshift({ t: x.closedAt, who: 'System', text: 'closed the request: every rate was approved', ic: 'check', detail: label(id) + ' moved to Underwriting Review', id: key }); }
+      app.rateReqs.push(x);
     });
     // Service updates: changes to a service that is already active, each as patches that are applied when approved.
     const tierName = k => k === 'local' ? 'Local rates' : k.indexOf('intl-') === 0 ? 'International rate (' + k.slice(5) + ')' : k === 'selling' ? 'Selling rate' : k === 'wallet-onus' ? 'Wallet on-us rate' : k === 'wallet-offus' ? 'Wallet off-us rate' : k;
@@ -162,7 +181,7 @@ window.UW = (function () {
   const pay = p => (p.name ? p.name + ': ' : '') + 'Bank account · ' + p.bank + ' · ' + p.branch + ' · ' + p.holder + ' · ' + p.acct;
   const DOCS_ON = ['Brand Authorization Letter'], DOCS_POS = ['Store Lease / Location Proof'], DOCS_BM = ['BM PSP Agreement Annex'];
   const DEMO = [
-    { name: 'Cairo Fresh Market', industry: 'Retail & E-commerce', email: 'youssef@cairofresh.com', phone: '+20 100 123 4567', by: 'Mostafa Khaled', at: '28 Sept 2026', web: ['www.cairofresh.com', 'instagram.com/cairofresh', 'facebook.com/cairofreshmarket'], store: 'storefront-cairo.jpg', docs: DOCS_ON.concat(DOCS_POS),
+    { name: 'Cairo Fresh Market', rate: [{ svc: 'Online Wallet', st: 'Approved', tier: 'Sales Manager', sell: 0.9 }], industry: 'Retail & E-commerce', email: 'youssef@cairofresh.com', phone: '+20 100 123 4567', by: 'Mostafa Khaled', at: '28 Sept 2026', web: ['www.cairofresh.com', 'instagram.com/cairofresh', 'facebook.com/cairofreshmarket'], store: 'storefront-cairo.jpg', docs: DOCS_ON.concat(DOCS_POS),
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 30, ops: ['Recurring'], notes: 'Subscription billing for monthly produce boxes.' }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 100, sell: 0.9 }, { id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Bank Submission', h: 40 }] },
     { name: 'Giza Learning Hub', industry: 'Education', email: 'omar@gizalearning.edu', phone: '+20 111 765 4321', by: 'Nour Hamdy', at: '30 Sept 2026', web: 'www.gizalearning.edu', docs: [],
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 12 }, { id: 'Online Valu', model: 'PF', st: 'Underwriting Review', h: 52, sell: 2.2 }] },
@@ -176,7 +195,7 @@ window.UW = (function () {
     { name: 'Zayed Real Estate', industry: 'Real Estate', email: 'yasmin@zayedre.com', phone: '+20 111 909 3030', by: 'Mostafa Khaled', at: '15 Oct 2026', web: 'www.zayedre.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'CIB', st: 'Underwriting Review', h: 4 }, { id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Bank Submission', h: 40 }],
     },
-    { name: 'Garden City Florist', industry: 'Retail & E-commerce', email: 'heba@gcflorist.com', phone: '+20 100 612 9090', by: 'Nour Hamdy', at: '22 Sept 2026', web: 'www.gcflorist.com', docs: DOCS_ON,
+    { name: 'Garden City Florist', rate: [{ svc: 'Online Wallet', st: 'Pending Approval', tier: 'Sales Manager', sell: 0.8, h: 30 }], industry: 'Retail & E-commerce', email: 'heba@gcflorist.com', phone: '+20 100 612 9090', by: 'Nour Hamdy', at: '22 Sept 2026', web: 'www.gcflorist.com', docs: DOCS_ON,
       svc: [{ id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 140, sell: 0.8 }, { id: 'Online Instapay', model: 'PF', st: 'Underwriting Review', h: 33, sell: 0.5, contract: false }, { id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Rejected', from: 'bank', h: 200, why: 'NBE asked for a recent utility bill for the business address.' }, { id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Bank Submission', h: 90 }],
     },
     { name: 'Ismailia Kids Academy', industry: 'Education', email: 'rasha@ismailiakids.edu', phone: '+20 122 777 0101', by: 'Aya Muhammed', at: '05 Oct 2026', web: 'www.ismailiakids.edu', docs: DOCS_ON,
@@ -197,13 +216,13 @@ window.UW = (function () {
       kyc: [{ st: 'Underwriting Review', h: 1, changes: [{ label: 'Industry', from: 'Retail & E-commerce', to: 'Fashion & Beauty', set: P => { P.industry = 'Fashion & Beauty'; } }] }] },
     { name: 'Nile Delta Pharmacy', industry: 'Healthcare / Pharmacy', email: 'ahmed@niledeltapharmacy.com', phone: '+20 100 818 2020', by: 'Aya Muhammed', at: '20 Oct 2026', web: ['www.niledeltapharmacy.com', 'instagram.com/niledeltapharmacy'], docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 3 }], kyc: [{ st: 'Underwriting Review', h: 3, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 3, isNew: true, part: 'payout' }] },
-    { name: 'Tanta Sports Club', industry: 'Entertainment & Media', email: 'karim@tantasports.com', phone: '+20 111 303 4040', by: 'Mostafa Khaled', at: '20 Oct 2026', web: 'www.tantasports.com', store: 'tanta-club.jpg', docs: DOCS_POS.concat(DOCS_ON),
+    { name: 'Tanta Sports Club', rate: [{ svc: 'Online Wallet', st: 'Pending Approval', tier: 'Head of Sales', sell: 0.6, h: 52 }], industry: 'Entertainment & Media', email: 'karim@tantasports.com', phone: '+20 111 303 4040', by: 'Mostafa Khaled', at: '20 Oct 2026', web: 'www.tantasports.com', store: 'tanta-club.jpg', docs: DOCS_POS.concat(DOCS_ON),
       svc: [{ id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 2 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 2, sell: 1.0 }], kyc: [{ st: 'Underwriting Review', h: 2, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 2, isNew: true, part: 'payout' }] },
     { name: 'Beni Suef Bakery', industry: 'Food & Beverage', email: 'sara@benisuefbakery.com', phone: '+20 122 505 6060', by: 'Nour Hamdy', at: '21 Oct 2026', web: 'facebook.com/benisuefbakery', docs: DOCS_ON.concat(DOCS_BM),
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 1 }], kyc: [{ st: 'Underwriting Review', h: 1, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 1, isNew: true, part: 'payout' }] },
     { name: 'Alexandria Seafood House', industry: 'Food & Beverage', email: 'mahmoud@alexseafood.com', phone: '+20 100 701 1010', by: 'Aya Muhammed', at: '23 Oct 2026', web: 'www.alexseafood.com', store: 'alexandria.jpg', docs: DOCS_POS.concat(DOCS_ON),
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 5 }, { id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 9 }] },
-    { name: 'Sharm Diving Center', industry: 'Travel & Tourism', email: 'hana@sharmdiving.com', phone: '+20 111 702 2020', by: 'Nour Hamdy', at: '23 Oct 2026', web: 'www.sharmdiving.com', docs: DOCS_ON,
+    { name: 'Sharm Diving Center', rate: [{ svc: 'Online Wallet', st: 'Pending Approval', tier: 'Sales Manager', sell: 0.85, h: 70 }], industry: 'Travel & Tourism', email: 'hana@sharmdiving.com', phone: '+20 111 702 2020', by: 'Nour Hamdy', at: '23 Oct 2026', web: 'www.sharmdiving.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 14 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 28, sell: 1.0 }] },
     { name: 'Port Said Electronics', terms: [{ st: 'Pending Review', qty: 3, h: 30, locations: ['Port Said, El Gomhoreya St. branch', 'Port Fouad, Sea Road branch'] }], industry: 'Retail & E-commerce', email: 'tarek@pselectronics.com', phone: '+20 122 703 3030', by: 'Mostafa Khaled', at: '24 Oct 2026', web: 'www.pselectronics.com', store: 'port.jpg', docs: DOCS_POS.concat(DOCS_ON).concat(DOCS_BM),
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 3 }, { id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 46 }] },
@@ -215,7 +234,7 @@ window.UW = (function () {
       svc: [{ id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 1 }, { id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 18 }] },
     { name: 'Suez Auto Parts', industry: 'Retail & E-commerce', email: 'sameh@suezauto.com', phone: '+20 100 707 7070', by: 'Mostafa Khaled', at: '26 Oct 2026', web: 'www.suezauto.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 26 }, { id: 'Online Basata', model: 'PF', st: 'Underwriting Review', h: 5, sell: 1.0 }] },
-    { name: 'Qena Textile Trading', industry: 'Retail & E-commerce', email: 'hoda@qenatextile.com', phone: '+20 111 708 8080', by: 'Karim Zaki', at: '26 Oct 2026', web: 'facebook.com/qenatextile', docs: DOCS_ON.concat(DOCS_BM),
+    { name: 'Qena Textile Trading', rate: [{ svc: 'Online Wallet', st: 'Pending Approval', tier: 'Head of Sales', sell: 0.65, h: 6 }], industry: 'Retail & E-commerce', email: 'hoda@qenatextile.com', phone: '+20 111 708 8080', by: 'Karim Zaki', at: '26 Oct 2026', web: 'facebook.com/qenatextile', docs: DOCS_ON.concat(DOCS_BM),
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Bank Submission', h: 33, req: { volume: '2500000', ticket: '850' } }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 7, sell: 1.0 }] },
     { name: 'Damietta Furniture Mall', terms: [{ st: 'Rejected', qty: 4, h: 20, why: 'The delivery branch is missing. Add where the terminals are delivered.' }], industry: 'Retail & E-commerce', email: 'amr@damiettafurniture.com', phone: '+20 122 709 9090', by: 'Aya Muhammed', at: '27 Oct 2026', web: 'www.damiettafurniture.com', store: 'damietta.jpg', docs: DOCS_POS.concat(DOCS_ON),
       svc: [{ id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 4 }, { id: 'POS Wallet', model: 'PF', st: 'Underwriting Review', h: 12, sell: 1.0 }] },
@@ -224,7 +243,7 @@ window.UW = (function () {
   ];
   /* Demo data saved in a visitor's browser by an older version lacks newer fields (MID, pricing detail, new applications), so it is
      reseeded when the version changes. Decisions made on the demo applications are lost when that happens. */
-  const DEMO_VER = 27;
+  const DEMO_VER = 29;
   function seedDemo(force) {
     const cur = j(DEMO_KEY);
     if (!force && cur && cur.__v === DEMO_VER) return;
@@ -266,7 +285,7 @@ window.UW = (function () {
     states().forEach(s => { s.order.forEach(id => s.cases[id] && give(s, id, s.cases[id].status)); (s.kyc || []).forEach(x => give(s, x.key, x.status)); (s.updates || []).forEach(x => give(s, x.key, x.status)); (s.terms || []).forEach(x => give(s, x.key, x.status === 'Pending Review' ? 'Underwriting Review' : x.status)); });
     if (changed) { all.__rr = n; writeLocal(all); }
   }
-  const canSee = c => !c.assignee || C.user().canReassign || c.assignee === C.user().name;
+  const canSee = c => C.user().sales || !c.assignee || C.user().canReassign || c.assignee === C.user().name;
 
   /* The MID of the business a case belongs to. The sales prototype's own application is Delta Pharma Group, MID-10200-100. */
   // A demo application always has a MID (derived from its number if an older save lacks it); only a real one can be pending.
@@ -312,12 +331,23 @@ window.UW = (function () {
     else { x.status = 'Rejected'; x.reject = { by: C.user().name, role: 'Underwriting', comment: comment, at: nowStr() }; delete x.decision; addLog(s, x.key, 'rejected the terminals request', 'xcircle', comment); }
     x.since = new Date(CLOCK).toISOString(); save(s); return true;
   }
+  /* A rate approval request: rates below the published rates, decided by the Sales Manager or Head of Sales. Only they see these cases. */
+  const APPROVER = { 'Sales Manager': 'Nadia Salah', 'Head of Sales': 'Karim Zaki' };
+  function buildRate(s, x) {
+    const k = keyOf(s, x.key), since = x.since ? Date.parse(x.since) : CLOCK, hours = Math.max(0, (CLOCK - since) / 36e5), open = x.status === 'Pending Approval', svc = s.svc[x.service] || { lines: [] };
+    return { type: 'rate', kind: 'rate', caseType: TYPE.rate, key: k, id: gid(s, x.key), sid: x.key, serviceId: x.service, mid: midOf(s), caseId: x.caseId, status: x.status, ustatus: x.status, appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
+      service: label(x.service), channel: chOf(x.service), model: svc.model || '', svc: svc, banks: [...new Set((svc.lines || []).map(y => y.bank).filter(Boolean))], approvers: x.approvers || [], changes: [],
+      submittedBy: x.by || s.submittedBy, submittedAt: x.at || s.submittedAt, since: new Date(since).toISOString(), hours: hours, sla: open ? 48 : 0, late: open && hours > 48, reject: null, decision: null,
+      assignee: (x.approvers || []).map(t => APPROVER[t] || t).join(', '), local: blank() };
+  }
+  const myRates = s => { const u = C.user(); return u.sales ? (s.rateReqs || []).filter(x => (x.approvers || []).indexOf(u.tier) > -1) : []; };
   function all() {
     seedDemo(); autoAssign();
     return [].concat.apply([], states().map(s => s.order.filter(id => s.cases[id] && SHOWN.indexOf(s.cases[id].status) > -1).map(id => build(s, id))
       .concat((s.kyc || []).filter(x => KYC_SHOWN.indexOf(x.status) > -1).map(x => buildKyc(s, x)))
       .concat((s.updates || []).filter(x => KYC_SHOWN.indexOf(x.status) > -1).map(x => buildUpdate(s, x)))
-      .concat((s.terms || []).filter(x => TERM_SHOWN.indexOf(x.status) > -1).map(x => buildTerm(s, x))))).filter(canSee);
+      .concat((s.terms || []).filter(x => TERM_SHOWN.indexOf(x.status) > -1).map(x => buildTerm(s, x)))
+      .concat(myRates(s).map(x => buildRate(s, x))))).filter(canSee);
   }
   /* any: the application's own case drawer for Underwriting, which acts on every case of the application that is with Underwriting,
      including one still missing information and one assigned to another agent. */
@@ -326,6 +356,7 @@ window.UW = (function () {
     const p = split(cid), s = p[0] ? stateFor(p[0]) : states()[0]; if (!s) return null;
     const id = p[1]; let c = null;
     if (String(id).indexOf('upd:') === 0) { const x = (s.updates || []).filter(k => k.key === id)[0]; c = x && KYC_SHOWN.indexOf(x.status) > -1 ? buildUpdate(s, x) : null; }
+    else if (String(id).indexOf('rate:') === 0) { const x = (s.rateReqs || []).filter(k => k.key === id)[0]; c = x ? buildRate(s, x) : null; }
     else if (String(id).indexOf('term:') === 0) { const x = (s.terms || []).filter(k => k.key === id)[0]; c = x && TERM_SHOWN.indexOf(x.status) > -1 ? buildTerm(s, x) : null; }
     else if (String(id).indexOf('kyc:') === 0) { const x = (s.kyc || []).filter(k => k.key === id)[0]; c = x && KYC_SHOWN.indexOf(x.status) > -1 ? buildKyc(s, x) : null; }
     else c = s.cases[id] && SHOWN.indexOf(s.cases[id].status) > -1 ? build(s, id) : null;
@@ -481,7 +512,7 @@ window.UW = (function () {
     'Pending Sales Action': [],
     Active: []
   };
-  const flowOf = c => c.type === 'terminals' ? FLOW.terminals : FLOW[c.type === 'service' ? (isBnpl(c) ? 'bnpl' : 'service') : 'change'];
+  const flowOf = c => c.type === 'rate' ? {} : c.type === 'terminals' ? FLOW.terminals : FLOW[c.type === 'service' ? (isBnpl(c) ? 'bnpl' : 'service') : 'change'];
   /* Only the moves the workflow allows from the case's current status. */
   /* From Underwriting Review the status is never a menu choice: UW Approved happens only when Underwriting clicks Approve, and Pending Sales Action only when it
      clicks Reject, and each button changes the status itself. The workflow diagram still shows both moves. */

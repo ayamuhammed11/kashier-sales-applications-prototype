@@ -613,3 +613,10 @@ body.locked { overflow: hidden; }
 .mail p { margin: 0; }
 .mail-s { padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
 .mail-l { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }
+
+/* A Sales Manager or Head of Sales opening a case that is not theirs from Cases: view only, no actions. */
+.drawer.ro-sales .cd-top .btn, .drawer.ro-sales .cd-ra, .drawer.ro-sales [data-cd=fix], .drawer.ro-sales [data-cd=kfix], .drawer.ro-sales [data-cd=tfix], .drawer.ro-sales [data-cd=ufix], .drawer.ro-sales [data-cd=bankRates] { display: none !important; }
+
+/* Bank Installments: the plans to activate on each institution. */
+.opt-g.plans legend { display: flex; gap: 4px; align-items: baseline; }
+.plans-a { display: flex; align-items: center; gap: 12px; margin-top: 8px; }

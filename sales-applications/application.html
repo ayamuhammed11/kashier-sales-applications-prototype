@@ -7,8 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Noto+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="shared/base.css?v=20261129e">
-<link rel="stylesheet" href="shared/sa.css?v=20261129e">
+<link rel="stylesheet" href="shared/base.css?v=20261129h">
+<link rel="stylesheet" href="shared/sa.css?v=20261129h">
 <style>
   /* Final: C's page structure; services are viewed on the page, added and edited in a drawer. */
   .wrap { max-width: 1600px; margin-inline: auto; display: flex; flex-direction: column; gap: 24px; }
@@ -144,20 +144,20 @@
   .hub-pop { padding: 16px 20px 12px; overflow-y: auto; max-height: 70vh; }
   @media (max-width: 767px) { .c-status { flex-wrap: wrap; } .c-status .btn-primary { flex-basis: 100%; } .hub-cl { margin-inline-start: auto; } }
 </style>
-<link rel="stylesheet" href="../uw-case-view.css?v=20261129e">
+<link rel="stylesheet" href="../uw-case-view.css?v=20261129h">
 <link rel="icon" type="image/svg+xml" href="../img/kashier-favicon.svg">
 </head>
 <body>
 <script src="shared/agent-icons.js"></script>
-<script src="shared/sa-core.js?v=20261129e"></script>
-<script src="../rate-decisions.js?v=20261129e"></script>
-<script src="../cases-core.js?v=20261129e"></script>
+<script src="shared/sa-core.js?v=20261129h"></script>
+<script src="../rate-decisions.js?v=20261129h"></script>
+<script src="../cases-core.js?v=20261129h"></script>
 <script>/* The bank export files are not part of the public prototype: load them only where they exist, so the public site makes no failing requests. */
 if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'nbe-export', 'bm-defaults', 'bm-export'].map(f => '<script src="../' + f + '.js"><\/script>').join(''));</script>
-<script src="shared/bank-sheet.js?v=20261129e"></script>
-<script src="../uw-core.js?v=20261129e"></script>
-<script src="../uw-bm.js?v=20261129e"></script>
-<script src="../uw-case-view.js?v=20261129e"></script>
+<script src="shared/bank-sheet.js?v=20261129h"></script>
+<script src="../uw-core.js?v=20261129h"></script>
+<script src="../uw-bm.js?v=20261129h"></script>
+<script src="../uw-case-view.js?v=20261129h"></script>
 <script>
 (function () {
   const VARIANTS = [{ key: 'final', href: 'application.html', label: 'Final · Application' }, { key: 'a', href: 'variant-a.html', label: 'A' }, { key: 'b', href: 'variant-b.html', label: 'B' }, { key: 'c', href: 'variant-c.html', label: 'C' }, { key: 'cmp', href: 'compare.html', label: 'Compare' }];
@@ -189,7 +189,7 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
       const ts = SA.tiersFor(id, l), got = ts.filter(t => l.rates[t.key] && l.rates[t.key].rate !== '');
       if (!got.length) return `<span class="muted">No rates yet</span>`;
       const shown = got.slice(0, 2).map(t => `${t.short || t.label} <b class="num">${SA.fmtN(l.rates[t.key].rate)}% + ${SA.fmtN(l.rates[t.key].fee)} EGP</b>`).join(' · ');
-      return `<span>${c.lines.length > 1 && l.bank ? esc(l.bank) + ': ' : ''}${shown}${got.length > 2 ? ` <span class="muted">+${got.length - 2} more</span>` : ''}</span>`;
+      return `<span>${c.lines.length > 1 && l.bank ? esc(l.bank) + ': ' : ''}${shown}${got.length > 2 ? ` <span class="muted">+${got.length - 2} more</span>` : ''}</span>${SA.isInst(id) && l.bank ? `<span class="hint">Plans: ${esc(SA.plansLine(l))}</span>` : ''}`;
     }).join('');
     const src = c.lines.every(l => l.rule && !l.custom) ? 'From published pricing' : c.lines.some(l => l.custom || (!l.rule && Object.keys(l.rates).length)) ? 'Custom pricing' : '';
     return `${lines}${src ? `<span class="muted">${src}${SA.isCard(id) ? ' · ' + esc(SA.optsSummary(id)) : ''}</span>` : SA.isCard(id) ? `<span class="muted">${esc(SA.optsSummary(id))}</span>` : ''}`;
@@ -260,9 +260,9 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
     const c = SA.S.svc[id], l = c.lines[li], ts = SA.tiersFor(id, l);
     const applied = l.rule && !l.custom && !dr.showRules[li];
     const r = applied ? l.rule.split('::') : null;
-    if (SA.isReq(id)) return `<div class="ln">${SA.needsBank(id) || li > 0 ? `<div class="ln-h">${SA.needsBank(id) ? `<label class="sr-only" for="bk${li}">Financial institution</label>${SA.bankSelect(id, li).replace('<select ', `<select id="bk${li}" `)}` : ''}<span class="sp"></span>${li > 0 ? `<button type="button" class="link-btn danger" data-act="rmInst" data-id="${esc(id)}" data-li="${li}">Remove institution</button>` : ''}</div>` : ''}</div>`;
+    if (SA.isReq(id)) return `<div class="ln">${SA.needsBank(id) || li > 0 ? `<div class="ln-h">${SA.needsBank(id) ? `<label class="sr-only" for="bk${li}">Financial institution</label>${SA.bankSelect(id, li).replace('<select ', `<select id="bk${li}" `)}` : ''}<span class="sp"></span>${li > 0 ? `<button type="button" class="link-btn danger" data-act="rmInst" data-id="${esc(id)}" data-li="${li}">Remove institution</button>` : ''}</div>` : ''}${SA.isInst(id) ? `<div class="ln-b">${SA.plansHTML(id, li)}</div>` : ''}</div>`;
     return `<div class="ln">${SA.needsBank(id) || li > 0 ? `<div class="ln-h">${SA.needsBank(id) ? `<label class="sr-only" for="bk${li}">Financial institution</label>${SA.bankSelect(id, li).replace('<select ', `<select id="bk${li}" `)}` : ''}<span class="sp"></span>${li > 0 ? `<button type="button" class="link-btn danger" data-act="rmInst" data-id="${esc(id)}" data-li="${li}">Remove institution</button>` : ''}</div>` : ''}
-      <div class="ln-b">
+      <div class="ln-b">${SA.isInst(id) ? SA.plansHTML(id, li) : ''}
         <div class="dgrp"><div class="grp-t"><b>Published pricing</b><span class="sp"></span>${applied ? `<button type="button" class="link-btn" data-act="dShowRules" data-li="${li}">Change</button>` : ''}</div>
           ${applied ? `<div class="applied-r">${icon('check', 'ic-16')}<b>${esc(r[0] || r[1])}</b><span class="muted">${r[0] ? esc(r[1]) + ' rule' : ''}</span><span class="tag info" style="margin-inline-start:auto">Applied</span></div>` : rulesHTML(id, li)}</div>
         <div class="dgrp"><div class="grp-t"><b>Rates</b>${l.custom ? '<span class="tag">Custom pricing</span>' : ''}</div>

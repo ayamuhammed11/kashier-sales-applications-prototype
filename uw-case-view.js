@@ -25,6 +25,7 @@ window.CaseView = (function () {
     const cur = svc.model === 'PF' ? ['EGP'] : (svc.currencies || ['EGP']);
     const rows = [['Service', nm + (SA.SVC_HINT[nm] ? ' · ' + SA.SVC_HINT[nm] : '')], ['Channel', c.channel], ['Model', svc.model + ' - ' + c.channel]];
     if (SA.needsBank(sid)) rows.push(['Financial institution', banks.length ? banks.join(', ') : 'Not chosen']);
+    if (SA.isInst && SA.isInst(sid)) rows.push(['Installment plans', (svc.lines || []).filter(l => l.bank).map(l => l.bank + ': ' + SA.plansLine(l)).join(' · ') || 'Not chosen']);
     if (c.channel === 'POS') rows.push(['POS terminals', c.terminals || 'Not set']);
     if (SA.isCard(sid)) rows.push(['Currencies and operations', cur.join(', ') + ' · ' + (svc.ops.length ? svc.ops.join(', ') : 'No advanced operations')]);
     if (svc.notes && svc.notes.trim()) rows.push(['Notes', svc.notes]);

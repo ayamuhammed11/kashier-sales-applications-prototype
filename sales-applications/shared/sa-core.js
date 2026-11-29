@@ -87,6 +87,20 @@
   const isCard = id => nmOf(id) === 'Card';
   const needsBank = id => isCard(id) || nmOf(id) === 'Bank Installments';
   const multiBank = id => nmOf(id) === 'Bank Installments';
+  /* Bank Installments: on each institution the salesperson picks the installment plans (tenors) to activate. Each bank offers its own. */
+  const isInst = id => nmOf(id) === 'Bank Installments';
+  const PLANS = { 'Bank Misr': [3, 6, 9, 12, 18, 24, 36], 'National Bank of Egypt': [3, 6, 9, 12, 18, 24] };
+  const plansFor = bank => PLANS[bank] || [3, 6, 9, 12];
+  const plansOf = line => (line.plans || []).filter(p => plansFor(line.bank).includes(p)).sort((a, b) => a - b);
+  const plansLine = line => plansOf(line).length ? plansOf(line).join(', ') + ' months' : 'None chosen';
+  const plansText = id => S.svc[id].lines.filter(l => l.bank).map(l => `${l.bank}: ${plansLine(l)}`).join(' · ');
+  function plansHTML(id, li) {
+    const line = S.svc[id].lines[li], k = esc(id).replace(/\W/g, '') + li;
+    if (!line.bank) return `<div class="dgrp"><div class="grp-t"><b>Installment plans</b></div><p class="hint" style="margin:0">Choose the institution to see its installment plans.</p></div>`;
+    const on = plansOf(line);
+    return `<div class="dgrp"><fieldset class="opt-g plans"><legend><b>Installment plans</b> <span class="muted">· ${esc(line.bank)}</span></legend><div class="opt-l">${plansFor(line.bank).map(p => `<label class="cbx"><input type="checkbox" data-act-change="plan" data-id="${esc(id)}" data-li="${li}" value="${p}" ${on.includes(p) ? 'checked' : ''}>${p} months</label>`).join('')}</div>
+      <div class="plans-a"><button type="button" class="link-btn" data-act="planAll" data-id="${esc(id)}" data-li="${li}">${on.length === plansFor(line.bank).length ? 'Clear all' : 'Select all'}</button><span class="hint">${on.length ? `${on.length} of ${plansFor(line.bank).length} plans selected` : 'Choose at least one plan to activate'}</span></div></fieldset></div>`;
+  }
   const OPS = { Online: ['Pay Non-3DS', 'MOTO', 'Auth & Cap', 'Recurring', 'Virtual Cards'], POS: ['Auth & Cap'] };
   const CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP'];
 
@@ -331,9 +345,9 @@
         <p><a class="btn btn-primary btn-sm" href="${esc(rateUrl(r, who.key))}">Review request</a></p><p class="hint" style="margin:0">The button opens ${esc(r.caseId)} signed in as ${esc(e.to)}.</p></div>`,
       foot: `<button type="button" class="btn btn-outline" data-n>Close</button>`, bind(api) { api.el.querySelector('[data-n]').onclick = api.close; } });
   }
+  const mineRate = r => !hostRO && r.status === 'Pending Approval' && r.approvers.includes(ME.tier) && rateLines(r).some(f => f.approver === ME.tier && !decisionOf(f));
   function rateRow(r) {
-    const mine = r.status === 'Pending Approval' && r.approvers.includes(ME.tier) && rateLines(r).some(f => f.approver === ME.tier && !decisionOf(f));
-    return `<div class="crow ${r.status === 'Canceled' ? 'cx' : ''}"><div class="crow-m"><div class="crow-t"><span class="cid">${esc(r.caseId)}</span><span class="tag info">Rate approval</span><b>${esc(label(r.service))}</b>${rateChip(r)}${mine ? '<span class="tag req">Your decision</span>' : ''}</div></div><div class="crow-a"><button type="button" class="btn btn-outline btn-sm" data-act="openRate" data-id="${esc(r.key)}">View case${icon('right', 'ic mirror')}</button></div></div>`;
+    return `<div class="crow ${r.status === 'Canceled' ? 'cx' : ''}"><div class="crow-m"><div class="crow-t"><span class="cid">${esc(r.caseId)}</span><span class="tag info">Rate Approval Request</span><b>${esc(label(r.service))}</b>${rateChip(r)}</div></div><div class="crow-a"><button type="button" class="btn btn-outline btn-sm" data-act="openRate" data-id="${esc(r.key)}">View case${icon('right', 'ic mirror')}</button></div></div>`;
   }
   function openRateCase(r0) {
     const key = r0.key;
@@ -343,9 +357,9 @@
       const fl = rateLines(r), mine = fl.filter(f => f.approver === ME.tier && !decisionOf(f));
       const note = open ? `Waiting for the ${r.approvers.join(' and the ')}. Each approver decides the rates of their own level. The ${label(id)} case moves to Underwriting Review once every rate is approved.`
         : r.status === 'Approved' ? `Every rate was approved. The ${label(id)} case moved to Underwriting Review.` : r.status === 'Rejected' ? `A rate was rejected. The ${label(id)} case went back to the salesperson to change it.` : 'Canceled with its service case.';
-      const acts = open && mine.length > 1 ? `<button type="button" class="btn btn-primary btn-sm" data-cd="rall">${icon('tick', 'ic', 2)}Approve all my rates (${mine.length})</button>` : '';
+      const acts = open && !hostRO && mine.length > 1 ? `<button type="button" class="btn btn-primary btn-sm" data-cd="rall">${icon('tick', 'ic', 2)}Approve all my rates (${mine.length})</button>` : '';
       caseDr.api.setTitle(`Rate approval · ${esc(label(id))}`, `${esc(r.caseId)} · ${esc(S.merchant.name)}`);
-      caseDr.api.body.innerHTML = `<div class="cd-top"><div class="cd-st">${rateChip(r)}<span class="cid">${esc(r.caseId)}</span><span class="tag info">Rate approval</span><span class="sp"></span>${acts}</div><p class="case-n">${note}</p></div>
+      caseDr.api.body.innerHTML = `<div class="cd-top"><div class="cd-st">${rateChip(r)}<span class="cid">${esc(r.caseId)}</span><span class="tag info">Rate Approval Request</span><span class="sp"></span>${acts}</div><p class="case-n">${note}</p></div>
         <div class="cd-tabs" role="tablist" aria-label="Case sections"><button type="button" role="tab" aria-selected="${tab === 'details'}" data-cdt="details">Details</button><button type="button" role="tab" aria-selected="${tab === 'log'}" data-cdt="log">Activity log<span class="c">${S.log.filter(e => e.id === key || !e.id).length}</span></button></div>
         ${tab === 'log' ? `<section class="cd-s">${caseLogHTML(key)}</section>` : `<section class="cd-s"><h3 class="sub-h">${open ? 'Rates to approve' : 'Rates'}</h3>${caseRates(id, true)}</section>
         <section class="cd-s"><h3 class="sub-h">Case details</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(r.caseId)}</dd><dt>Type</dt><dd>Rate Approval Request</dd><dt>Service case</dt><dd><button type="button" class="link-btn" data-cd="rsvc">${esc(sc.caseId || '')} · ${esc(label(id))}</button></dd><dt>Approvers</dt><dd>${r.approvers.map(t => `${esc(personFor(t).name)} (${esc(t)})`).join('<br>')}</dd><dt>Requested by</dt><dd>${esc(r.by)}</dd><dt>Requested on</dt><dd>${esc(r.at)}</dd>${r.closedAt ? `<dt>Closed on</dt><dd>${esc(r.closedAt)}</dd>` : ''}<dt>Application</dt><dd>${appLink()}</dd></dl></section>
@@ -400,6 +414,7 @@
   function lineIssues(id, li) {
     const c = S.svc[id], line = c.lines[li], out = [];
     if (needsBank(id) && !line.bank) out.push('Choose the financial institution');
+    if (isInst(id) && line.bank && !plansOf(line).length) out.push('Choose the installment plans');
     if (isReq(id)) return out;
     const missing = tiersFor(id, line).filter(t => { const s = line.rates[t.key] || {}; return num(s.rate) === null || num(s.rate) <= 0 || num(s.fee) === null; });
     if (missing.length) out.push(missing.length === 1 ? `Enter the ${missing[0].label.replace(/^\w+/, w => w === 'National' || w === 'Meeza' ? w : w.toLowerCase())}` : `Enter ${missing.length} rates`);
@@ -509,7 +524,7 @@
   function drawer({ size = '', title, sub = '', expand = false, render, onClose, beforeClose }) {
     const prev = document.activeElement;
     const scrim = document.createElement('div'); scrim.className = 'd-scrim';
-    const d = document.createElement('div'); d.className = 'drawer ' + size; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'dT');
+    const d = document.createElement('div'); d.className = 'drawer ' + size + (hostRO && !isUW() ? ' ro-sales' : ''); d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'dT');
     d.innerHTML = `<div class="dh"><div class="tt"><h2 id="dT">${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${expand ? `<button type="button" class="icon-btn expand" data-exp aria-label="Expand to full screen" aria-pressed="false"><svg class="ic-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${P('M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15')}</svg></button>` : ''}<button type="button" class="icon-btn" data-x aria-label="Close">${icon('x', 'ic-20')}</button></div><div class="db"></div><div class="df"></div>`;
     document.body.append(scrim, d); document.body.classList.add('locked');
     const key = e => { if (document.querySelector('.modal')) return; const all = document.querySelectorAll('.drawer'); if (all[all.length - 1] !== d) return; if (e.key === 'Escape') api.close(); else trap(d, e); };
@@ -1229,7 +1244,7 @@ ${docNo(n)}
         : d ? `<span class="sc ${d.decision === 'approved' ? 'ok' : 'bad'}">${d.decision}</span> <span class="hint">${esc(d.by)} (${esc(d.role)})${d.comment ? ' · ' + linkCases(d.comment) : ''}</span>`
         : past ? '<span class="sc ok">approved</span>'
         // the approver of this rate decides it right here, in the case
-        : inRate && f.approver === ME.tier && caseStatus(id) === 'Waiting Rate Approval' ? `<span class="cd-ra"><button type="button" class="btn btn-outline-danger btn-sm" data-cd-rej="${esc(f.key)}">Reject</button><button type="button" class="btn btn-outline btn-sm" data-cd-ok="${esc(f.key)}">${icon('tick', 'ic', 2)}Approve</button></span>`
+        : inRate && !hostRO && f.approver === ME.tier && caseStatus(id) === 'Waiting Rate Approval' ? `<span class="cd-ra"><button type="button" class="btn btn-outline-danger btn-sm" data-cd-rej="${esc(f.key)}">Reject</button><button type="button" class="btn btn-outline btn-sm" data-cd-ok="${esc(f.key)}">${icon('tick', 'ic', 2)}Approve</button></span>`
         : `<span class="sc warn">Pending</span> <span class="hint">${f.approver}</span>`;
       const why = f && S.just[f.key] ? `<div class="hint" style="margin-top:4px">Justification: ${esc(S.just[f.key])}</div>` : '';
       // Underwriting reviews the rate the merchant will be charged, not how it compares with the published rate or who approved it.
@@ -1322,10 +1337,10 @@ ${docNo(n)}
     o = o || {}; if (ext || !st) return false;
     const prev = { S, ME };
     S = Object.assign(blankState(), JSON.parse(JSON.stringify(st))); ME = ROLES[o.role] || ROLES.uw;
-    const isKyc = (S.kyc || []).some(k => k.key === lid), isUpd = (S.updates || []).some(u => u.key === lid), isTerm = (S.terms || []).some(t => t.key === lid);
-    if (!isKyc && !isUpd && !isTerm && !S.svc[lid]) { S = prev.S; ME = prev.ME; return false; }
+    const isKyc = (S.kyc || []).some(k => k.key === lid), isUpd = (S.updates || []).some(u => u.key === lid), isTerm = (S.terms || []).some(t => t.key === lid), isRate = (S.rateReqs || []).some(r => r.key === lid);
+    if (!isKyc && !isUpd && !isTerm && !isRate && !S.svc[lid]) { S = prev.S; ME = prev.ME; return false; }
     ext = { canAct: o.canAct !== false, done() { S = prev.S; ME = prev.ME; ext = null; if (o.onClose) o.onClose(); } };
-    if (isTerm) openTermCase(termByKey(lid)); else if (isKyc) openKycCase(kycById(lid)); else if (isUpd) openUpdCase(updById(lid)); else openCase(lid);
+    if (isRate) openRateCase(rateByKey(lid)); else if (isTerm) openTermCase(termByKey(lid)); else if (isKyc) openKycCase(kycById(lid)); else if (isUpd) openUpdCase(updById(lid)); else openCase(lid);
     return true;
   }
   const closedDr = () => { caseDr = null; if (ext) ext.done(); };
@@ -1350,7 +1365,7 @@ ${docNo(n)}
         ${caseDr.tab === 'log' ? `<section class="cd-s">${caseLogHTML(id)}</section>` : `${trackOf(id) ? `<section class="cd-s"><h3 class="sub-h">Progress</h3>${trackOf(id)}</section>` : ''}
         <section class="cd-s"><h3 class="sub-h">Service details</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(c.caseId || '')}</dd><dt>Service</dt><dd>${esc(nmOf(id))} · ${esc(SVC_HINT[nmOf(id)])}</dd><dt>Channel</dt><dd>${chOf(id)}</dd><dt>Model</dt><dd>${esc(svc.model)}</dd>
           ${needsBank(id) ? `<dt>Financial institution</dt><dd>${banks.length ? banks.map(esc).join(', ') : 'Not chosen'}</dd>` : ''}
-          ${isCard(id) ? `<dt>Currencies and operations</dt><dd>${esc(optsSummary(id))}</dd>` : ''}${svc.notes && svc.notes.trim() ? `<dt>Notes</dt><dd>${esc(svc.notes)}</dd>` : ''}
+          ${isInst(id) ? `<dt>Installment plans</dt><dd>${svc.lines.filter(l => l.bank).map(l => `${esc(l.bank)}: ${esc(plansLine(l))}`).join('<br>') || 'Not chosen'}</dd>` : ''}${isCard(id) ? `<dt>Currencies and operations</dt><dd>${esc(optsSummary(id))}</dd>` : ''}${svc.notes && svc.notes.trim() ? `<dt>Notes</dt><dd>${esc(svc.notes)}</dd>` : ''}
           ${isApprover() && waitHours(id) != null ? `<dt>Waiting time</dt><dd>${fmtWait(waitHours(id))} in ${esc((uwStatus(st, c) || {}).text || st)}${isLate(id) ? ' · <b class="late-t">Late</b>' : ''}</dd>` : ''}<dt>Submitted</dt><dd>${esc(S.submittedAt)} by ${esc(S.submittedBy || 'Aya Muhammed')}</dd><dt>Application</dt><dd>${appLink()}</dd>${S.submitComment ? `<dt>Submit comment</dt><dd>${esc(S.submitComment)}</dd>` : ''}
           ${uc ? `<dt>Assigned to</dt><dd>${canPick ? `<select class="sel" data-cd-assign aria-label="Assigned to" style="max-width:240px">${Cases.TEAM.map(n => `<option ${n === uc.assignee ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : esc(uc.assignee || 'Not assigned')}</dd>` : ''}</dl></section>
         ${isReq(id) ? `<section class="cd-s"><h3 class="sub-h">Rate request</h3>${reqDetails(id)}</section>` : ''}<section class="cd-s"><h3 class="sub-h">${isReq(id) ? 'Bank rates' : isUW() ? 'Requested rates' : 'Rates and approvals'}</h3>${rateOfSvc(id) && !isUW() ? `<div class="rq-link">${icon('send', 'ic-16')}<span>Rate approval <b>${esc(rateOfSvc(id).caseId)}</b></span>${rateChip(rateOfSvc(id))}<span class="sp"></span><button type="button" class="btn btn-outline btn-sm" data-cd="ropen">Open case${icon('right', 'ic mirror')}</button></div>` : ''}${reqOpen(id) ? bankRatesForm(id) : caseRates(id)}</section>${uc ? uwDocs(uc) : ''}`}`;
@@ -1791,7 +1806,7 @@ ${docNo(n)}
     const activeSvc = `<section class="card sec"><div class="sec-h"><div class="tt"><h2>Active services</h2><p>Services that are live for the merchant, by channel.</p></div></div>${live.length ? CHANNELS.map(ch => { const ids = live.filter(id => chOf(id) === ch); return ids.length ? `<div class="ch-g"><div class="ch-h"><span class="ch-ic" aria-hidden="true">${icon(ch === 'Online' ? 'globe' : 'tablet', 'ic-16')}</span><b>${ch}</b><span class="cnt">${ids.length}</span></div><div class="crows">${ids.map(id => `<div class="crow"><div class="crow-m"><div class="crow-t"><b>${esc(nmOf(id))}</b><span class="sc ok">Active</span></div></div><div class="crow-a">${canEditLive() ? `<button type="button" class="btn btn-outline btn-sm" data-act="editLive" data-id="${esc(id)}" aria-label="Edit ${esc(label(id))}">${icon('pencil', 'ic')}Edit service</button>` : ''}<button type="button" class="btn btn-outline btn-sm" data-act="svcLogs" data-id="${esc(id)}" aria-label="View logs for ${esc(label(id))}">View logs</button></div></div>`).join('')}</div></div>` : ''; }).join('') : '<p class="hint" style="margin:0">No active services yet. A service appears here once its case goes live.</p>'}</section>`;
     const noPend = !pending.length && !kycPending.length && !updPending.length && !termPending.length, noOther = !canceled.length && !kycDone.length && !updDone.length && !termDone.length;
     const casesMsg = !S.order.length && !S.kyc.length && !(S.terms || []).length ? 'No cases yet.' : noPend && noOther ? 'No pending cases. Every case is live.' : noPend ? 'No pending cases.' : '';
-    const cases = `<section class="card sec"><div class="sec-h"><div class="tt"><h2>Cases <span class="cnt" title="Pending cases">${pendingN}</span></h2><p>Each pending service is its own case with its own status. Open one to see its details and activity log.</p></div></div>${casesMsg ? `<p class="hint" style="margin:0">${casesMsg}</p>` : ''}${pending.length + canceled.length + S.kyc.length + (S.updates || []).length + (S.terms || []).length ? `<div class="crows">${pending.map(caseRow).join('')}${updPending.map(updRow).join('')}${kycPending.map(kycRow).join('')}${rateOpen.map(rateRow).join('')}${termPending.map(termRow).join('')}${canceled.map(caseRow).join('')}${updDone.map(updRow).join('')}${kycDone.map(kycRow).join('')}${termDone.map(termRow).join('')}${rateDone.map(rateRow).join('')}</div>` : ''}</section>`;
+    const cases = `<section class="card sec"><div class="sec-h"><div class="tt"><h2>Cases <span class="cnt" title="Pending cases">${pendingN}</span></h2><p>Each pending request is its own case with its own status: services, rate approvals, KYC updates and terminals. Open one to see its details and activity log.</p></div></div>${casesMsg ? `<p class="hint" style="margin:0">${casesMsg}</p>` : ''}${pending.length + canceled.length + S.kyc.length + (S.updates || []).length + (S.terms || []).length ? `<div class="crows">${rateOpen.filter(mineRate).map(rateRow).join('')}${pending.map(caseRow).join('')}${rateOpen.filter(r => !mineRate(r)).map(rateRow).join('')}${updPending.map(updRow).join('')}${kycPending.map(kycRow).join('')}${termPending.map(termRow).join('')}${canceled.map(caseRow).join('')}${updDone.map(updRow).join('')}${kycDone.map(kycRow).join('')}${termDone.map(termRow).join('')}${rateDone.map(rateRow).join('')}</div>` : ''}</section>`;
     const docs = [...requiredDocs().keys()].filter(docDone);
     const dl = rows => `<dl class="dl dl-s">${rows}</dl>`;
     const frow = (lbl, file, thumb) => `<div class="frow"><div class="fi-w">${thumb ? `<span class="fthumb" aria-hidden="true">${icon('photo', 'ic-24')}</span>` : ''}<div class="fi"><b>${esc(lbl)}</b><span class="muted">${esc(file)}</span></div></div><div class="fa"><button type="button" class="btn btn-outline btn-sm" data-act="viewFile" data-f="${esc(file)}" data-l="${esc(lbl)}">${icon('eye', 'ic')}View</button><button type="button" class="btn btn-outline btn-sm" data-act="dlFile" data-f="${esc(file)}">${icon('download', 'ic')}Download</button></div></div>`;
@@ -1805,7 +1820,7 @@ ${docNo(n)}
       <section class="card sec prof-wide"><div class="sub-hr"><h2 class="sub-h">Documents</h2>${docRows.length ? `<button type="button" class="btn btn-outline btn-sm" data-act="dlAll" data-k="docs" data-n="${docRows.length}">${icon('download', 'ic')}Download all (${docRows.length})</button>` : ''}</div>${docRows.length ? `<div class="frows">${docRows.join('')}</div>` : '<p class="hint" style="margin:0">None uploaded.</p>'}</section>
       <section class="card sec prof-wide"><div class="sub-hr"><h2 class="sub-h">Contracts</h2>${conRows.length ? `<button type="button" class="btn btn-outline btn-sm" data-act="dlAll" data-k="contracts" data-n="${conRows.length}">${icon('download', 'ic')}Download all (${conRows.length})</button>` : ''}</div>${conRows.length ? `<div class="frows">${conRows.join('')}</div>` : '<p class="hint" style="margin:0">None attached.</p>'}</section>
       <section class="card sec prof-wide" id="payout-card"><div class="sub-hr"><h2 class="sub-h">Payout methods ${payTag()}</h2></div>${payConfirmHTML()}${S.payouts.length ? payList() : '<p class="hint" style="margin:0">None added.</p>'}</section></div>`;
-    return `${head}${banner}<div class="prof-g"><div class="prof-main">${approvalCard()}${info}${commentsSection()}</div><aside class="prof-side">${activeSvc}${cases}</aside></div>`;
+    return `${head}${banner}<div class="prof-g"><div class="prof-main">${info}${commentsSection()}</div><aside class="prof-side">${activeSvc}${cases}</aside></div>`;
   }
 
   /* ---------- Presets (prototype only) ---------- */
@@ -1829,7 +1844,7 @@ ${docNo(n)}
     addService('Online Card'); applyRule('Online Card', 0, sortedRules('Online Card')[0], false);
     addService('Online Wallet'); S.svc['Online Wallet'].lines[0].rates.selling = { rate: '0.6', fee: '1.5' }; S.svc['Online Wallet'].lines[0].custom = true;
     addService('POS Card'); S.svc['POS Card'].lines[0].bank = 'National Bank of Egypt'; S.svc['POS Card'].lines[0].rates = { local: { rate: '1.8', fee: '2' } };
-    addService('Online Bank Installments'); applyRule('Online Bank Installments', 0, sortedRules('Online Bank Installments').find(r => r.bank === 'Bank Misr'), false);
+    addService('Online Bank Installments'); applyRule('Online Bank Installments', 0, sortedRules('Online Bank Installments').find(r => r.bank === 'Bank Misr'), false); S.svc['Online Bank Installments'].lines[0].plans = [3, 6, 12];
     S.terminals = name === 'ready' ? '3' : '';
     S.websites = ['www.deltapharma.eg'];
     S.docs['National ID'] = { 'Front side': 'national-id-front.jpg', 'Back side': 'national-id-back.jpg' };
@@ -1880,6 +1895,7 @@ ${docNo(n)}
     termReq: () => { openTermsRequest({ title: 'Request POS terminals', existing: stagedTerm(), label: 'Save request', save: r => { S.termReq = r; S.terminals = ''; log(`requested ${r.qty} POS terminal${r.qty === 1 ? '' : 's'}`, 'device'); rerender(); } }); return false; },
     termRm: () => { S.termReq = null; S.terminals = ''; },
     termNew: () => { openTermsRequest({ title: 'Request POS terminals', label: 'Send for review', save: r => { const t = createTermCase(r); rerender(); toast(`Sent to Underwriting as ${t.caseId}`); } }); return false; },
+    planAll: d => { const l = S.svc[d.id].lines[+d.li], all = plansOf(l).length === plansFor(l.bank).length; l.plans = all ? [] : plansFor(l.bank).slice(); log(`${all ? 'cleared' : 'selected'} every installment plan of ${label(d.id)} · ${l.bank}`, 'pencil', '', d.id); },
     openTerm: d => { const t = termByKey(d.id); t && openTermCase(t); return false; },
     openRate: d => { const r = rateByKey(d.id); r && openRateCase(r); return false; },
     termApprove: d => { const t = termByKey(d.id); t && termApprove(t); },
@@ -1935,7 +1951,8 @@ ${docNo(n)}
     legal: el => { LG()[el.dataset.k] = el.value; S.visited['lg_' + el.dataset.k] = true; if (S.legalSrc) delete S.legalSrc[el.dataset.k]; },
     industry: el => { const v = el.value; if (v && !S.activities.includes(v)) S.activities.unshift(v); log(`changed Industry from ${S.industry || 'none'} to ${v || 'none'}`); S.industry = v; reprice("activities'"); },
     model: el => { const c = S.svc[el.dataset.id]; c.model = el.value; if (el.value !== 'PSP') delete c.rateMode; if (el.value === 'PF') c.currencies = ['EGP']; c.lines.forEach(l => { if (!l.rule) l.rates = {}; }); log(`changed Model of ${label(el.dataset.id)} to ${el.value}`); reprice('model'); },
-    bank: el => { const c = S.svc[el.dataset.id], l = c.lines[+el.dataset.li]; l.bank = el.value; if (l.rule) { l.rule = null; l.custom = Object.keys(l.rates).length > 0; } },
+    plan: el => { const l = S.svc[el.dataset.id].lines[+el.dataset.li], p = +el.value; l.plans = el.checked ? [...new Set(plansOf(l).concat(p))] : plansOf(l).filter(x => x !== p); log(`${el.checked ? 'added' : 'removed'} the ${p}-month plan of ${label(el.dataset.id)}${l.bank ? ' · ' + l.bank : ''}`, 'pencil', '', el.dataset.id); },
+    bank: el => { const c = S.svc[el.dataset.id], l = c.lines[+el.dataset.li]; l.bank = el.value; if (l.plans) l.plans = plansOf(l); if (l.rule) { l.rule = null; l.custom = Object.keys(l.rates).length > 0; } },
     cur: el => { const c = S.svc[el.dataset.id]; c.currencies = el.checked ? [...new Set(c.currencies.concat(el.value))] : c.currencies.filter(x => x !== el.value); if (!c.currencies.length) c.currencies = ['EGP']; },
     op: el => { const c = S.svc[el.dataset.id]; c.ops = el.checked ? c.ops.concat(el.value) : c.ops.filter(x => x !== el.value); },
     tax: el => { S.taxInvoice = el.checked; },
@@ -2074,7 +2091,7 @@ ${docNo(n)}
 
   window.SA = {
     get S() { return S; }, reload: load, mount, navIcon, rerender, soft, toast, icon, esc, fmtN, label, chOf, nmOf, isCard, needsBank, multiBank,
-    CHANNELS, SVC_NAMES, SVC_HINT, SERVICES, BANKS, advOk, isWallet, isReq, reqOpen, reqOf, fmtEGP, atBank, tiersFor, verdict, verdictHTML, flagged, pubText, rateText, sortedRules, bestRule, applyRule, ruleRate,
+    CHANNELS, SVC_NAMES, SVC_HINT, SERVICES, BANKS, advOk, isWallet, isReq, reqOpen, reqOf, fmtEGP, atBank, isInst, plansFor, plansOf, plansLine, plansText, plansHTML, tiersFor, verdict, verdictHTML, flagged, pubText, rateText, sortedRules, bestRule, applyRule, ruleRate,
     servicesIssues, svcIssues, svcState, lineIssues, documentsIssues, payoutsIssues, contractsIssues, checklist, openItems, hasCh,
     termsBlock, commentsSection, draftHead, appStatus, appChip, headTop, headActions, caseChip, caseStatus, hasRejectedCase, submitted, isEdit, canEditApp, newIds, startAdding, merchantFields, legalFields, criteriaFields, documentsSection, payoutSection, contractsSection, checklistHTML,
     cardOptions, optsSummary, modelSelect, bankSelect, canAddInst, moneyInputs, moneyParts, sourceHTML, pricingBtnHTML, pricingMissing, openPricing, openJustify, continueFromServices,

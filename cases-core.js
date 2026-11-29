@@ -21,6 +21,9 @@ window.Cases = (function () {
     agent2:  { key: 'agent2',  name: 'Omar Hassan', initials: 'OH', label: 'Underwriting Agent',   canReassign: false },
     agent3:  { key: 'agent3',  name: 'Salma Nabil', initials: 'SN', label: 'Underwriting Agent',   canReassign: false },
     manager: { key: 'manager', name: 'Layla Samir', initials: 'LS', label: 'Underwriting Manager', canReassign: true },
+    /* Sales approvers: they act on their own rate approval requests; every other case is view only for them. */
+    salesmgr: { key: 'salesmgr', name: 'Nadia Salah', initials: 'NS', label: 'Sales Manager', canReassign: false, sales: true, tier: 'Sales Manager', saRole: 'manager' },
+    saleshead: { key: 'saleshead', name: 'Karim Zaki', initials: 'KZ', label: 'Head of Sales', canReassign: false, sales: true, tier: 'Head of Sales', saRole: 'head' },
     /* An Underwriting user of the sales portal, opening a case from an application: acts on any case, under their own name. */
     appuw:   { key: 'appuw',   name: 'Layla Hassan', initials: 'LH', label: 'Underwriting', canReassign: true },
   };
