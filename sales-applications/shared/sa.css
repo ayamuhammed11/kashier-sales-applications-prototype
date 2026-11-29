@@ -603,3 +603,6 @@ body.locked { overflow: hidden; }
 .tblock.miss { border-color: var(--mango-60, #FBAF1F); background: var(--mango-10, #FFF8E8); }
 .tblock .tb-t { display: flex; align-items: center; gap: 8px 12px; }
 .tblock p { margin: 0; font-size: 13px; color: var(--cadet-base); }
+
+.maplink { display: inline-flex; align-items: center; gap: 4px; color: var(--link); text-decoration: none; }
+.maplink:hover { text-decoration: underline; color: var(--primary-hover); }
