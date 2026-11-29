@@ -88,8 +88,10 @@ window.UW = (function () {
       const id = sv.id, nm = nmOf(id);
       app.order.push(id);
       app.svc[id] = { model: sv.model, currencies: ['EGP'], ops: sv.ops || [], notes: sv.notes || '', lines: [{ bank: sv.bank || '', rates: sv.rates || PRICE[nm] || { selling: rate(sv.sell || 1.1, 1.5) }, custom: !!sv.custom }] };
+      if (sv.req) { app.svc[id].rateMode = 'request'; app.svc[id].req = sv.req; }
       // One rate for every rate type of the service, as the application records them (local and international, or each card scheme).
-      if (!sv.rates && window.SA && SA.tiersFor && SA.S) {
+      if (sv.req) app.svc[id].lines[0].rates = {};
+      else if (!sv.rates && window.SA && SA.tiersFor && SA.S) {
         try { SA.S.svc = SA.S.svc || {}; SA.S.svc[id] = app.svc[id]; const ln = app.svc[id].lines[0]; ln.rates = {};
           SA.tiersFor(id, ln).forEach(t => { ln.rates[t.key] = rate(SA.isCard(id) ? t.std : (sv.sell || t.std), t.fee); }); } catch (e) { /* keep the simple rates */ }
       }
@@ -214,7 +216,7 @@ window.UW = (function () {
     { name: 'Suez Auto Parts', industry: 'Retail & E-commerce', email: 'sameh@suezauto.com', phone: '+20 100 707 7070', by: 'Mostafa Khaled', at: '26 Oct 2026', web: 'www.suezauto.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 26 }, { id: 'Online Basata', model: 'PF', st: 'Underwriting Review', h: 5, sell: 1.0 }] },
     { name: 'Qena Textile Trading', industry: 'Retail & E-commerce', email: 'hoda@qenatextile.com', phone: '+20 111 708 8080', by: 'Karim Zaki', at: '26 Oct 2026', web: 'facebook.com/qenatextile', docs: DOCS_ON.concat(DOCS_BM),
-      svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 33 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 7, sell: 1.0 }] },
+      svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Bank Submission', h: 33, req: { volume: '2500000', ticket: '850' } }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 7, sell: 1.0 }] },
     { name: 'Damietta Furniture Mall', terms: [{ st: 'Rejected', qty: 4, h: 20, why: 'The delivery branch is missing. Add where the terminals are delivered.' }], industry: 'Retail & E-commerce', email: 'amr@damiettafurniture.com', phone: '+20 122 709 9090', by: 'Aya Muhammed', at: '27 Oct 2026', web: 'www.damiettafurniture.com', store: 'damietta.jpg', docs: DOCS_POS.concat(DOCS_ON),
       svc: [{ id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 4 }, { id: 'POS Wallet', model: 'PF', st: 'Underwriting Review', h: 12, sell: 1.0 }] },
     { name: 'Sohag Language School', industry: 'Education', email: 'mervat@sohagschool.edu', phone: '+20 100 710 1111', by: 'Nour Hamdy', at: '27 Oct 2026', web: 'www.sohagschool.edu', docs: DOCS_ON,
@@ -222,7 +224,7 @@ window.UW = (function () {
   ];
   /* Demo data saved in a visitor's browser by an older version lacks newer fields (MID, pricing detail, new applications), so it is
      reseeded when the version changes. Decisions made on the demo applications are lost when that happens. */
-  const DEMO_VER = 25;
+  const DEMO_VER = 27;
   function seedDemo(force) {
     const cur = j(DEMO_KEY);
     if (!force && cur && cur.__v === DEMO_VER) return;
@@ -484,7 +486,8 @@ window.UW = (function () {
   /* From Underwriting Review the status is never a menu choice: UW Approved happens only when Underwriting clicks Approve, and Pending Sales Action only when it
      clicks Reject, and each button changes the status itself. The workflow diagram still shows both moves. */
   const BUTTON_ONLY = ['UW Approved', 'Pending Sales Action', 'Approved', 'Rejected'];
-  const transitions = c => (flowOf(c)[c.ustatus] || []).filter(([, to]) => !((c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review') && BUTTON_ONLY.indexOf(to) > -1)).map(([name, to, bank]) => ({ name: name, to: to, bank: bank || '' }));
+  const ratesDue = c => c.type === 'service' && c.svc && c.svc.model === 'PSP' && c.svc.rateMode === 'request' && !c.svc.bankRates;
+  const transitions = c => (flowOf(c)[c.ustatus] || []).filter(([, to, bank]) => !(ratesDue(c) && bank === 'approved')).filter(([, to]) => !((c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review') && BUTTON_ONLY.indexOf(to) > -1)).map(([name, to, bank]) => ({ name: name, to: to, bank: bank || '' }));
   const endNote = c => transitions(c).length ? '' : (c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review' ? 'Use the Approve or Reject button. The status changes when you click one.' : (END[c.ustatus] || 'No moves from this status.'));
   /* Returning to Sales, a missing bank requirement and a bank rejection always say why. */
   const needsComment = t => t.to === 'Pending Sales Action' || t.to === 'Rejected by Bank' || t.to === 'Rejected';

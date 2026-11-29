@@ -606,3 +606,10 @@ body.locked { overflow: hidden; }
 
 .maplink { display: inline-flex; align-items: center; gap: 4px; color: var(--link); text-decoration: none; }
 .maplink:hover { text-decoration: underline; color: var(--primary-hover); }
+
+/* Rate approval requests: a case of their own, linked from the service case, with the email sent to each approver. */
+.rq-link { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); font-size: 13px; }
+.mail { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--white); font-size: 14px; }
+.mail p { margin: 0; }
+.mail-s { padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
+.mail-l { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }
