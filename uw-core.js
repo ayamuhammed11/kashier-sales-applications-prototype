@@ -28,12 +28,12 @@ window.UW = (function () {
      Underwriting can set any status at any time, forwards or backwards (setStatus).
      They sit on top of the sales application's own status (Underwriting Review, Bank Submission, Rejected, Live), which the salesperson still sees. */
   const STATUS = {
-    'Pending Approval': { tone: 'warning', sc: 'warn', label: 'Pending Approval' },
+    'Waiting Rate Approval': { tone: 'warning', sc: 'warn', label: 'Waiting Rate Approval' },
     'Underwriting Review': { tone: 'warning', sc: 'warn', label: 'Underwriting Review' },
     'UW Approved': { tone: 'positive', sc: 'ok', label: 'UW Approved' },
-    'Pending Review': { tone: 'warning', sc: 'warn', label: 'Pending Review' },
     'Pending Sales Action': { tone: 'warning', sc: 'warn', label: 'Pending Sales Action' },
     'Sent to Bank': { tone: 'neutral', sc: 'info', label: 'Sent to Bank' },
+    'Waiting Bank Rates': { tone: 'warning', sc: 'warn', label: 'Waiting Bank Rates' },
     'Pending Onboarding Configurations': { tone: 'neutral', sc: 'info', label: 'Pending Onboarding Configurations' },
     Active: { tone: 'positive', sc: 'ok', label: 'Active' },
     'Rejected by Bank': { tone: 'negative', sc: 'bad', label: 'Rejected by Bank' },
@@ -95,8 +95,11 @@ window.UW = (function () {
       // One rate for every rate type of the service, as the application records them (local and international, or each card scheme).
       if (sv.req) app.svc[id].lines[0].rates = {};
       else if (!sv.rates && window.SA && SA.tiersFor && SA.S) {
+        // Borrows the open application's service slot to read the rate types, then puts it back: the open application must not change.
+        const had = SA.S.svc && Object.prototype.hasOwnProperty.call(SA.S.svc, id), prev = had ? SA.S.svc[id] : undefined;
         try { SA.S.svc = SA.S.svc || {}; SA.S.svc[id] = app.svc[id]; const ln = app.svc[id].lines[0]; ln.rates = {};
           SA.tiersFor(id, ln).forEach(t => { ln.rates[t.key] = rate(SA.isCard(id) ? t.std : (sv.sell || t.std), t.fee); }); } catch (e) { /* keep the simple rates */ }
+        finally { if (had) SA.S.svc[id] = prev; else delete SA.S.svc[id]; }
       }
       if (chOf(id) === 'POS') app.terminals = app.terminals || '2';
       app.cases[id] = { status: sv.st, caseId: 'CASE-' + (++c), since: iso(sv.h || 20) };
@@ -115,10 +118,11 @@ window.UW = (function () {
       const ln = sv.lines[0]; ln.rates = { selling: rate(r.sell, 1.5) }; ln.custom = true;
       const k = id + '::' + ln.bank + '::selling', who = APPROVER[r.tier], at = '10/19/2026, 10:00:00 AM', key = 'rate:' + (i + 1);
       app.just[k] = r.just || 'High expected volume. The merchant has a lower offer from a competitor.';
+      app.justMeta = app.justMeta || {}; app.justMeta[k] = { by: m.by, at: '10/19/2026, 09:45:00 AM' };
       const x = { n: i + 1, key: key, caseId: 'CASE-' + (++c), service: id, status: r.st, approvers: [r.tier], by: m.by, at: at, since: iso(r.h || 20), emails: [{ to: who, email: who.split(' ')[0].toLowerCase() + '@kashier.io', role: r.tier, at: at }] };
       app.log.unshift({ t: at, who: m.by, text: 'requested approval for 1 rate of ' + label(id), ic: 'send', detail: x.caseId + ' · ' + r.tier, id: key });
       app.log.unshift({ t: at, who: 'System', text: 'emailed the rate approval request to ' + who + ' (' + r.tier + ')', ic: 'send', detail: x.emails[0].email + ' · ' + x.caseId, id: key });
-      if (r.st === 'Pending Approval') { app.cases[id].status = 'Waiting Rate Approval'; app.cases[id].since = iso(r.h || 20); }
+      if (r.st === 'Waiting Rate Approval') { app.cases[id].status = 'Waiting Rate Approval'; app.cases[id].since = iso(r.h || 20); }
       else { x.closedAt = '10/20/2026, 09:10:00 AM'; app.decisions[k] = { decision: 'approved', by: who, role: r.tier, comment: '', rate: ln.rates.selling.rate, fee: ln.rates.selling.fee, at: x.closedAt };
         app.log.unshift({ t: x.closedAt, who: who, text: 'approved Selling rate', ic: 'check', detail: 'Requested ' + r.sell + '% + 1.5 EGP', id: key });
         app.log.unshift({ t: x.closedAt, who: 'System', text: 'closed the request: every rate was approved', ic: 'check', detail: label(id) + ' moved to Underwriting Review', id: key }); }
@@ -195,7 +199,7 @@ window.UW = (function () {
     { name: 'Zayed Real Estate', industry: 'Real Estate', email: 'yasmin@zayedre.com', phone: '+20 111 909 3030', by: 'Mostafa Khaled', at: '15 Oct 2026', web: 'www.zayedre.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'CIB', st: 'Underwriting Review', h: 4 }, { id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Bank Submission', h: 40 }],
     },
-    { name: 'Garden City Florist', rate: [{ svc: 'Online Wallet', st: 'Pending Approval', tier: 'Sales Manager', sell: 0.8, h: 30 }], industry: 'Retail & E-commerce', email: 'heba@gcflorist.com', phone: '+20 100 612 9090', by: 'Nour Hamdy', at: '22 Sept 2026', web: 'www.gcflorist.com', docs: DOCS_ON,
+    { name: 'Garden City Florist', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Sales Manager', sell: 0.8, h: 30 }], industry: 'Retail & E-commerce', email: 'heba@gcflorist.com', phone: '+20 100 612 9090', by: 'Nour Hamdy', at: '22 Sept 2026', web: 'www.gcflorist.com', docs: DOCS_ON,
       svc: [{ id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 140, sell: 0.8 }, { id: 'Online Instapay', model: 'PF', st: 'Underwriting Review', h: 33, sell: 0.5, contract: false }, { id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Rejected', from: 'bank', h: 200, why: 'NBE asked for a recent utility bill for the business address.' }, { id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Bank Submission', h: 90 }],
     },
     { name: 'Ismailia Kids Academy', industry: 'Education', email: 'rasha@ismailiakids.edu', phone: '+20 122 777 0101', by: 'Aya Muhammed', at: '05 Oct 2026', web: 'www.ismailiakids.edu', docs: DOCS_ON,
@@ -216,13 +220,13 @@ window.UW = (function () {
       kyc: [{ st: 'Underwriting Review', h: 1, changes: [{ label: 'Industry', from: 'Retail & E-commerce', to: 'Fashion & Beauty', set: P => { P.industry = 'Fashion & Beauty'; } }] }] },
     { name: 'Nile Delta Pharmacy', industry: 'Healthcare / Pharmacy', email: 'ahmed@niledeltapharmacy.com', phone: '+20 100 818 2020', by: 'Aya Muhammed', at: '20 Oct 2026', web: ['www.niledeltapharmacy.com', 'instagram.com/niledeltapharmacy'], docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 3 }], kyc: [{ st: 'Underwriting Review', h: 3, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 3, isNew: true, part: 'payout' }] },
-    { name: 'Tanta Sports Club', rate: [{ svc: 'Online Wallet', st: 'Pending Approval', tier: 'Head of Sales', sell: 0.6, h: 52 }], industry: 'Entertainment & Media', email: 'karim@tantasports.com', phone: '+20 111 303 4040', by: 'Mostafa Khaled', at: '20 Oct 2026', web: 'www.tantasports.com', store: 'tanta-club.jpg', docs: DOCS_POS.concat(DOCS_ON),
+    { name: 'Tanta Sports Club', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Head of Sales', sell: 0.6, h: 52 }], industry: 'Entertainment & Media', email: 'karim@tantasports.com', phone: '+20 111 303 4040', by: 'Mostafa Khaled', at: '20 Oct 2026', web: 'www.tantasports.com', store: 'tanta-club.jpg', docs: DOCS_POS.concat(DOCS_ON),
       svc: [{ id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 2 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 2, sell: 1.0 }], kyc: [{ st: 'Underwriting Review', h: 2, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 2, isNew: true, part: 'payout' }] },
     { name: 'Beni Suef Bakery', industry: 'Food & Beverage', email: 'sara@benisuefbakery.com', phone: '+20 122 505 6060', by: 'Nour Hamdy', at: '21 Oct 2026', web: 'facebook.com/benisuefbakery', docs: DOCS_ON.concat(DOCS_BM),
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 1 }], kyc: [{ st: 'Underwriting Review', h: 1, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 1, isNew: true, part: 'payout' }] },
     { name: 'Alexandria Seafood House', industry: 'Food & Beverage', email: 'mahmoud@alexseafood.com', phone: '+20 100 701 1010', by: 'Aya Muhammed', at: '23 Oct 2026', web: 'www.alexseafood.com', store: 'alexandria.jpg', docs: DOCS_POS.concat(DOCS_ON),
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 5 }, { id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 9 }] },
-    { name: 'Sharm Diving Center', rate: [{ svc: 'Online Wallet', st: 'Pending Approval', tier: 'Sales Manager', sell: 0.85, h: 70 }], industry: 'Travel & Tourism', email: 'hana@sharmdiving.com', phone: '+20 111 702 2020', by: 'Nour Hamdy', at: '23 Oct 2026', web: 'www.sharmdiving.com', docs: DOCS_ON,
+    { name: 'Sharm Diving Center', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Sales Manager', sell: 0.85, h: 70 }], industry: 'Travel & Tourism', email: 'hana@sharmdiving.com', phone: '+20 111 702 2020', by: 'Nour Hamdy', at: '23 Oct 2026', web: 'www.sharmdiving.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 14 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 28, sell: 1.0 }] },
     { name: 'Port Said Electronics', terms: [{ st: 'Pending Review', qty: 3, h: 30, locations: ['Port Said, El Gomhoreya St. branch', 'Port Fouad, Sea Road branch'] }], industry: 'Retail & E-commerce', email: 'tarek@pselectronics.com', phone: '+20 122 703 3030', by: 'Mostafa Khaled', at: '24 Oct 2026', web: 'www.pselectronics.com', store: 'port.jpg', docs: DOCS_POS.concat(DOCS_ON).concat(DOCS_BM),
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 3 }, { id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 46 }] },
@@ -234,7 +238,7 @@ window.UW = (function () {
       svc: [{ id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 1 }, { id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 18 }] },
     { name: 'Suez Auto Parts', industry: 'Retail & E-commerce', email: 'sameh@suezauto.com', phone: '+20 100 707 7070', by: 'Mostafa Khaled', at: '26 Oct 2026', web: 'www.suezauto.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 26 }, { id: 'Online Basata', model: 'PF', st: 'Underwriting Review', h: 5, sell: 1.0 }] },
-    { name: 'Qena Textile Trading', rate: [{ svc: 'Online Wallet', st: 'Pending Approval', tier: 'Head of Sales', sell: 0.65, h: 6 }], industry: 'Retail & E-commerce', email: 'hoda@qenatextile.com', phone: '+20 111 708 8080', by: 'Karim Zaki', at: '26 Oct 2026', web: 'facebook.com/qenatextile', docs: DOCS_ON.concat(DOCS_BM),
+    { name: 'Qena Textile Trading', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Head of Sales', sell: 0.65, h: 6 }], industry: 'Retail & E-commerce', email: 'hoda@qenatextile.com', phone: '+20 111 708 8080', by: 'Karim Zaki', at: '26 Oct 2026', web: 'facebook.com/qenatextile', docs: DOCS_ON.concat(DOCS_BM),
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Bank Submission', h: 33, req: { volume: '2500000', ticket: '850' } }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 7, sell: 1.0 }] },
     { name: 'Damietta Furniture Mall', terms: [{ st: 'Rejected', qty: 4, h: 20, why: 'The delivery branch is missing. Add where the terminals are delivered.' }], industry: 'Retail & E-commerce', email: 'amr@damiettafurniture.com', phone: '+20 122 709 9090', by: 'Aya Muhammed', at: '27 Oct 2026', web: 'www.damiettafurniture.com', store: 'damietta.jpg', docs: DOCS_POS.concat(DOCS_ON),
       svc: [{ id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 4 }, { id: 'POS Wallet', model: 'PF', st: 'Underwriting Review', h: 12, sell: 1.0 }] },
@@ -243,7 +247,7 @@ window.UW = (function () {
   ];
   /* Demo data saved in a visitor's browser by an older version lacks newer fields (MID, pricing detail, new applications), so it is
      reseeded when the version changes. Decisions made on the demo applications are lost when that happens. */
-  const DEMO_VER = 29;
+  const DEMO_VER = 32;
   function seedDemo(force) {
     const cur = j(DEMO_KEY);
     if (!force && cur && cur.__v === DEMO_VER) return;
@@ -290,10 +294,12 @@ window.UW = (function () {
   /* The MID of the business a case belongs to. The sales prototype's own application is Delta Pharma Group, MID-10200-100. */
   // A demo application always has a MID (derived from its number if an older save lacks it); only a real one can be pending.
   const midOf = s => s.mid || (s._src === 'demo' ? midFor(s.merchant.name, (parseInt(String(s.appId).slice(-4), 10) || 1400) - 1400) : 'MID-10200-100');
+  /* A PSP rate request sent to the bank, until Underwriting enters the rates the bank emails back. */
+  const waitsBank = (svc, c) => svc.model === 'PSP' && svc.rateMode === 'request' && !svc.bankRates && c.status === 'Bank Submission' && ['uwOk', 'bankOk', 'config'].indexOf(c.stage) < 0;
   function build(s, id) {
     const c = s.cases[id], svc = s.svc[id] || { lines: [] }, k = keyOf(s, id), l = local(k);
     const since = c.since ? Date.parse(c.since) : CLOCK, hours = Math.max(0, (CLOCK - since) / 36e5), sla = SLA[c.status];
-    return { type: 'service', kind: 'activation', caseType: TYPE.activation, key: k, id: gid(s, id), sid: id, mid: midOf(s), caseId: c.caseId, status: c.status, ustatus: ustatus(c.status, c), stage: c.stage || '', appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
+    return { type: 'service', kind: 'activation', caseType: TYPE.activation, key: k, id: gid(s, id), sid: id, mid: midOf(s), caseId: c.caseId, status: c.status, ustatus: waitsBank(svc, c) ? 'Waiting Bank Rates' : ustatus(c.status, c), stage: c.stage || '', appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
       website: (s.websites || []).filter(Boolean).join(', '), websites: (s.websites || []).filter(Boolean), service: label(id), channel: chOf(id), model: svc.model || '', svc: svc, banks: [...new Set((svc.lines || []).map(x => x.bank).filter(Boolean))],
       submittedBy: s.submittedBy, submittedAt: s.submittedAt, terminals: s.terminals || '', submitComment: s.submitComment || '', since: new Date(since).toISOString(), hours: hours, sla: sla,
       late: !!sla && hours > sla, reject: c.reject || null, liveSince: c.liveSince || '', assignee: l.assignee, local: l };
@@ -318,9 +324,11 @@ window.UW = (function () {
   }
   /* A POS terminals request: the number of terminals for the merchant's POS services, reviewed by the Underwriting agents. Approving prepares them for delivery. */
   const TERM_SLA = 48;
+  /* Terminals cases show the same statuses as every other Underwriting case. */
+  const TERM_U = { 'Pending Review': 'Underwriting Review', Approved: 'UW Approved', Rejected: 'Pending Sales Action' };
   function buildTerm(s, x) {
     const k = keyOf(s, x.key), l = local(k), since = x.since ? Date.parse(x.since) : CLOCK, hours = Math.max(0, (CLOCK - since) / 36e5), open = x.status === 'Pending Review';
-    return { type: 'terminals', kind: 'terminals', caseType: TYPE.terminals, key: k, id: gid(s, x.key), sid: x.key, mid: midOf(s), caseId: x.caseId, status: x.status, ustatus: x.status, appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
+    return { type: 'terminals', kind: 'terminals', caseType: TYPE.terminals, key: k, id: gid(s, x.key), sid: x.key, mid: midOf(s), caseId: x.caseId, status: x.status, ustatus: TERM_U[x.status] || x.status, appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
       service: 'POS terminals · ' + x.qty, channel: 'POS', qty: x.qty, termType: x.type || '', locations: x.locations || (x.location ? [x.location] : []), note: x.note || '', banks: [], changes: [], submittedBy: x.by || s.submittedBy, submittedAt: x.at || s.submittedAt,
       since: new Date(since).toISOString(), hours: hours, sla: open ? TERM_SLA : 0, late: open && hours > TERM_SLA, reject: x.reject || null, decision: x.decision || null, assignee: l.assignee, local: l };
   }
@@ -334,7 +342,7 @@ window.UW = (function () {
   /* A rate approval request: rates below the published rates, decided by the Sales Manager or Head of Sales. Only they see these cases. */
   const APPROVER = { 'Sales Manager': 'Nadia Salah', 'Head of Sales': 'Karim Zaki' };
   function buildRate(s, x) {
-    const k = keyOf(s, x.key), since = x.since ? Date.parse(x.since) : CLOCK, hours = Math.max(0, (CLOCK - since) / 36e5), open = x.status === 'Pending Approval', svc = s.svc[x.service] || { lines: [] };
+    const k = keyOf(s, x.key), since = x.since ? Date.parse(x.since) : CLOCK, hours = Math.max(0, (CLOCK - since) / 36e5), open = x.status === 'Waiting Rate Approval', svc = s.svc[x.service] || { lines: [] };
     return { type: 'rate', kind: 'rate', caseType: TYPE.rate, key: k, id: gid(s, x.key), sid: x.key, serviceId: x.service, mid: midOf(s), caseId: x.caseId, status: x.status, ustatus: x.status, appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
       service: label(x.service), channel: chOf(x.service), model: svc.model || '', svc: svc, banks: [...new Set((svc.lines || []).map(y => y.bank).filter(Boolean))], approvers: x.approvers || [], changes: [],
       submittedBy: x.by || s.submittedBy, submittedAt: x.at || s.submittedAt, since: new Date(since).toISOString(), hours: hours, sla: open ? 48 : 0, late: open && hours > 48, reject: null, decision: null,
@@ -471,7 +479,7 @@ window.UW = (function () {
   const goLive = c => move(c, 'Live', { liveSince: new Date(CLOCK).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) }, 'marked the ' + c.service + ' case Active', 'The onboarding configurations are done. The service is active.');
   /* The bank answer and what follows, each a manual step: Approved by Bank | Rejected by Bank | Missing Bank Requirements, then Pending Onboarding Configurations, then Active. */
   function bankReply(c, outcome, comment) {
-    if (c.ustatus !== 'Sent to Bank') return false;
+    if (c.ustatus !== 'Sent to Bank' && c.ustatus !== 'Waiting Bank Rates') return false;
     const bank = (c.banks || [])[0] || 'The bank', why = String(comment || '').trim();
     const rej = final => ({ reject: { source: 'uw', from: 'bank', final: final, by: bank, role: 'Bank', comment: why, at: nowStr() } });
     if (outcome === 'approved') return move(c, 'Bank Submission', { stage: 'config' }, 'recorded that ' + bank + ' approved the ' + c.service + ' case', why || 'Approved by the bank. The merchant configurations are being set up.');
@@ -486,6 +494,7 @@ window.UW = (function () {
     service: {
       'Underwriting Review': [['Approve', 'UW Approved'], ['Reject', 'Pending Sales Action']],
       'UW Approved': [['Send to bank', 'Sent to Bank']],
+      'Waiting Bank Rates': [['Missing bank requirements', 'Pending Sales Action', 'missing'], ['Rejected by bank', 'Rejected by Bank', 'rejected']],
       'Sent to Bank': [['Missing bank requirements', 'Pending Sales Action', 'missing'], ['Approved by bank', 'Pending Onboarding Configurations', 'approved'], ['Rejected by bank', 'Rejected by Bank', 'rejected']],
       'Pending Onboarding Configurations': [['Configurations done', 'Active']],
       'Pending Sales Action': [],
@@ -498,7 +507,8 @@ window.UW = (function () {
       'Pending Sales Action': []
     }
   };
-  FLOW.terminals = { 'Pending Review': [['Approve', 'Approved'], ['Reject', 'Rejected']], Approved: [], Rejected: [] };
+  FLOW.terminals = { 'Underwriting Review': [['Approve', 'UW Approved'], ['Reject', 'Pending Sales Action']], 'UW Approved': [], 'Pending Sales Action': [] };
+  const TERM_END = { 'UW Approved': 'Final status: the terminals are prepared for delivery.', 'Pending Sales Action': 'Waiting for Sales to change the request and resubmit it.' };
   /* Why a status has no moves. */
   const END = { Approved: 'Final status: the terminals are prepared for delivery.', Rejected: 'Waiting for Sales to change the request and resubmit it.', 'Pending Sales Action': 'Waiting for Sales to fix the case and resubmit it. It comes back to Underwriting Review.', 'Rejected by Bank': 'Final status: the bank rejected the merchant.',
     Active: 'Final status: the service is live.', 'UW Approved': 'Final status: the changes are applied.' };
@@ -519,15 +529,15 @@ window.UW = (function () {
   const BUTTON_ONLY = ['UW Approved', 'Pending Sales Action', 'Approved', 'Rejected'];
   const ratesDue = c => c.type === 'service' && c.svc && c.svc.model === 'PSP' && c.svc.rateMode === 'request' && !c.svc.bankRates;
   const transitions = c => (flowOf(c)[c.ustatus] || []).filter(([, to, bank]) => !(ratesDue(c) && bank === 'approved')).filter(([, to]) => !((c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review') && BUTTON_ONLY.indexOf(to) > -1)).map(([name, to, bank]) => ({ name: name, to: to, bank: bank || '' }));
-  const endNote = c => transitions(c).length ? '' : (c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review' ? 'Use the Approve or Reject button. The status changes when you click one.' : (END[c.ustatus] || 'No moves from this status.'));
+  const endNote = c => transitions(c).length ? '' : (c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review' ? 'Use the Approve or Reject button. The status changes when you click one.' : ((c.type === 'terminals' && TERM_END[c.ustatus]) || END[c.ustatus] || 'No moves from this status.'));
   /* Returning to Sales, a missing bank requirement and a bank rejection always say why. */
   const needsComment = t => t.to === 'Pending Sales Action' || t.to === 'Rejected by Bank' || t.to === 'Rejected';
-  function transition(c, t, comment) { return t.bank && c.ustatus === 'Sent to Bank' ? bankReply(c, t.bank, comment) : setStatus(c, t.to, comment); }
+  function transition(c, t, comment) { return t.bank && (c.ustatus === 'Sent to Bank' || c.ustatus === 'Waiting Bank Rates') ? bankReply(c, t.bank, comment) : setStatus(c, t.to, comment); }
   /* Any status, at any time, in either direction. A status written here replaces the earlier decision (rejection, go-live date) rather than stacking on it. */
   function setStatus(c, to, comment) {
     const why = String(comment || '').trim(), svc = c.service || c.caseType, bank = (c.banks || [])[0] || 'The bank', back = 'moved the ' + svc + ' case to ' + to;
     if (to === c.ustatus) return false;
-    if (c.type === 'terminals') return (to === 'Approved' || to === 'Rejected') && c.ustatus === 'Pending Review' ? decideTerm(c, to, why) : false;
+    if (c.type === 'terminals') return (to === 'UW Approved' || to === 'Pending Sales Action') && c.ustatus === 'Underwriting Review' ? decideTerm(c, to === 'UW Approved' ? 'Approved' : 'Rejected', why) : false;
     if (c.type !== 'service') {
       const s = stateFor(c.appId), k = s && (c.type === 'update' ? updOf(s, c) : kycOf(s, c)); if (!k) return false;
       if (to === 'Pending Sales Action') return c.type === 'update' ? rejectUpdate(c, why) : rejectKyc(c, why);

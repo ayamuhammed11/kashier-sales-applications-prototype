@@ -620,3 +620,8 @@ body.locked { overflow: hidden; }
 /* Bank Installments: the plans to activate on each institution. */
 .opt-g.plans legend { display: flex; gap: 4px; align-items: baseline; }
 .plans-a { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+
+/* Rate justification: the salesperson's reason, next to the rate it explains. */
+.rtbl td.just-c { min-width: 220px; }
+.just { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--radius); background: var(--bg); border-inline-start: 3px solid var(--primary); color: var(--foreground); font-size: 13px; line-height: 1.45; }
+.just-k { font-size: 12px; color: var(--cadet-base); }
