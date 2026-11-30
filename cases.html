@@ -7,10 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Noto+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="sales-applications/shared/base.css?v=20261129r">
-<link rel="stylesheet" href="sales-applications/shared/sa.css?v=20261129r">
+<link rel="stylesheet" href="sales-applications/shared/base.css?v=20261130e">
+<link rel="stylesheet" href="sales-applications/shared/sa.css?v=20261130e">
 <link rel="stylesheet" href="components/filter-bar.css">
-<link rel="stylesheet" href="uw-case-view.css?v=20261129r">
+<link rel="stylesheet" href="uw-case-view.css?v=20261130e">
 <style>
   /* My Applications list: agent-portal shell, styleguide list page (tables.md) */
   .wrap { max-width: 1600px; margin-inline: auto; display: flex; flex-direction: column; gap: 24px; }
@@ -104,15 +104,15 @@
 <body>
 <script src="components/filter-bar.js"></script>
 <script src="sales-applications/shared/agent-icons.js"></script>
-<script src="sales-applications/shared/sa-core.js?v=20261129r"></script>
-<script src="rate-decisions.js?v=20261129r"></script>
-<script src="cases-core.js?v=20261129r"></script>
-<script src="uw-core.js?v=20261129r"></script>
+<script src="sales-applications/shared/sa-core.js?v=20261130e"></script>
+<script src="rate-decisions.js?v=20261130e"></script>
+<script src="cases-core.js?v=20261130e"></script>
+<script src="uw-core.js?v=20261130e"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" onerror="void 0"></script>
 <script>/* The bank export files are not part of the public prototype: load them only where they exist, so the public site makes no failing requests. */
 if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'nbe-export', 'bm-defaults', 'bm-export'].map(f => '<script src="' + f + '.js"><\/script>').join(''));</script>
-<script src="uw-bm.js?v=20261129r"></script>
-<script src="uw-case-view.js?v=20261129r"></script>
+<script src="uw-bm.js?v=20261130e"></script>
+<script src="uw-case-view.js?v=20261130e"></script>
 <script>
 /* Cases: the Underwriting team's list, in the same agent-portal shell, filter bar and table as My Applications.
    Statuses are the sales application's own case statuses, so a case reads the same on both sides. */
@@ -135,7 +135,7 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
   ROWS = ALL.map(c => ({ stage: c.stage, prep: c.prep, prepKey: prepKey(c.prep), isNew: c.isNew, kind: c.kind, summary: c.summary || '', other: CNT[c.app.id] - 1,
     id: c.no, href: c.href || 'case-details.html?app=' + encodeURIComponent(c.app.id), biz: c.app.biz, mid: c.mid || '', industry: c.industry || '', service: c.service || '', channel: c.channel || '', sub: [c.mid, c.industry].filter(Boolean).join(' \u00b7 ') || 'MID pending',
     status: c.ustatus, type: c.caseType, banks: banksOf(c), actor: c.app.actor, assignee: c.assignee || '',
-    since: c.since, day: String(c.since).slice(0, 10), open: c.ustatus === 'Underwriting Review' || c.ustatus === 'Waiting Rate Approval', mine: c.kind === 'rate' && c.ustatus === 'Waiting Rate Approval' ? 'Waiting for my decision' : c.kind === 'rate' ? 'Decided' : 'View only', raw: c }))
+    since: c.since, day: String(c.since).slice(0, 10), open: c.ustatus === 'Underwriting Review' || c.ustatus === 'Waiting Rate Approval', mine: c.ustatus === 'Waiting Rate Approval' ? 'Waiting for my decision' : 'View only', raw: c }))
     // What needs a decision first (oldest waiting on top), then the rest, newest first.
     .sort((a, b) => ((b.mine === 'Waiting for my decision') - (a.mine === 'Waiting for my decision')) || (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) || (a.open ? 1 : -1) * (new Date(a.since) - new Date(b.since)));
   }
@@ -160,7 +160,7 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
 
   function header() {
     return `<header class="hdr"><div class="hdr-l"><nav class="crumb" aria-label="Breadcrumb"><a href="#">Home</a><svg class="ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${AGENT_ICONS['chevron-right']}</svg><span aria-current="page">Cases</span></nav>
-      <h1>Cases</h1><p class="desc">${me.sales ? 'Your rate approval requests, to approve or reject. Every other case is view only.' : me.canReassign ? 'Every case sent to Underwriting. Reassign cases between agents from the case.' : 'The cases assigned to you. Open one to review it, then approve it or reject it back to Sales.'}</p></div>
+      <h1>Cases</h1><p class="desc">${me.sales ? 'The cases that wait for your rate approval: new services, and rate changes of active services. Every other case is view only.' : me.canReassign ? 'Every case sent to Underwriting. Reassign cases between agents from the case.' : 'The cases assigned to you. Open one to review it, then approve it or reject it back to Sales.'}</p></div>
       <div class="tsearch" id="topSearch"></div>
       <button type="button" class="profile" aria-label="Account: ${esc(me.name)}"><span class="pav">${esc(me.initials)}</span><span class="pdata"><span class="pname">${esc(me.name)}</span><span class="pmail">${esc(me.label)}</span></span>${icon('chevron', 'ic-16')}</button></header>`;
   }
@@ -230,7 +230,7 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
     const me = Cases.user(), i = id.indexOf('::');
     const base = 'sales-applications/application.html?app=' + encodeURIComponent(id.slice(0, i)) + '&case=' + encodeURIComponent(id.slice(i + 2));
     // A Sales Manager or Head of Sales acts only on their own rate approval requests; every other case opens view only.
-    if (me.sales) return base + '&as=' + me.saRole + (c.type === 'rate' && c.ustatus === 'Waiting Rate Approval' ? '' : '&ro=1');
+    if (me.sales) return base + '&as=' + me.saRole + (c.ustatus === 'Waiting Rate Approval' ? '' : '&ro=1');
     return base + '&as=uw' + (me.canReassign || c.assignee === me.name ? '' : '&ro=1');
   }
   function openCase(href) {

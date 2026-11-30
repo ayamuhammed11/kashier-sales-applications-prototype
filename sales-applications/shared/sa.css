@@ -625,3 +625,14 @@ body.locked { overflow: hidden; }
 .rtbl td.just-c { min-width: 220px; }
 .just { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--radius); background: var(--bg); border-inline-start: 3px solid var(--primary); color: var(--foreground); font-size: 13px; line-height: 1.45; }
 .just-k { font-size: 12px; color: var(--cadet-base); }
+
+/* Case comments: @mentions and the suggestions list. */
+.ccm-f { position: relative; }
+.ccm-sug { position: absolute; z-index: 5; inset-inline: 0; top: 100%; margin-top: 4px; display: flex; flex-direction: column; padding: 4px; background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(16, 24, 40, .12); }
+.ccm-sug[hidden] { display: none; }
+.ccm-sug button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; background: none; border-radius: var(--radius); text-align: start; cursor: pointer; font-size: 13px; color: var(--foreground); }
+.ccm-sug button:hover, .ccm-sug button:focus-visible { background: var(--primary-10); }
+.mention { color: var(--primary); font-weight: 600; }
+.cm-on { font-size: 12px; color: var(--cadet-base); display: inline-flex; gap: 4px; align-items: center; }
+.cm-mail { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--cadet-base); }
+.cdoc-g { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }

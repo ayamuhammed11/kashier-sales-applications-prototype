@@ -111,22 +111,18 @@ window.UW = (function () {
       app.log.unshift({ t: '10/0' + (1 + (n % 8)) + '/2026, 10:00:00 AM', who: 'System', text: 'moved the ' + label(id) + ' case to Underwriting Review', ic: 'check', id: id });
       app.log.unshift({ t: '09/3' + (n % 2) + '/2026, 05:20:01 PM', who: m.by, text: 'submitted the ' + label(id) + ' case', ic: 'send', detail: app.cases[id].caseId + ' · Underwriting Review', id: id });
     });
-    /* Rate approval requests: a wallet priced below the published rate, decided by the Sales Manager or Head of Sales in a case of its own. */
-    app.decisions = {}; app.just = {}; app.rateReqs = [];
-    (m.rate || []).forEach((r, i) => {
+    /* A new wallet priced below the published rate: the service case itself waits for the Sales Manager or Head of Sales. */
+    app.decisions = {}; app.just = {}; app.justMeta = {};
+    (m.rate || []).forEach(r => {
       const id = r.svc, sv = app.svc[id]; if (!sv) return;
       const ln = sv.lines[0]; ln.rates = { selling: rate(r.sell, 1.5) }; ln.custom = true;
-      const k = id + '::' + ln.bank + '::selling', who = APPROVER[r.tier], at = '10/19/2026, 10:00:00 AM', key = 'rate:' + (i + 1);
+      const k = id + '::' + ln.bank + '::selling', who = APPROVER[r.tier], at = '10/19/2026, 10:00:00 AM';
       app.just[k] = r.just || 'High expected volume. The merchant has a lower offer from a competitor.';
-      app.justMeta = app.justMeta || {}; app.justMeta[k] = { by: m.by, at: '10/19/2026, 09:45:00 AM' };
-      const x = { n: i + 1, key: key, caseId: 'CASE-' + (++c), service: id, status: r.st, approvers: [r.tier], by: m.by, at: at, since: iso(r.h || 20), emails: [{ to: who, email: who.split(' ')[0].toLowerCase() + '@kashier.io', role: r.tier, at: at }] };
-      app.log.unshift({ t: at, who: m.by, text: 'requested approval for 1 rate of ' + label(id), ic: 'send', detail: x.caseId + ' · ' + r.tier, id: key });
-      app.log.unshift({ t: at, who: 'System', text: 'emailed the rate approval request to ' + who + ' (' + r.tier + ')', ic: 'send', detail: x.emails[0].email + ' · ' + x.caseId, id: key });
-      if (r.st === 'Waiting Rate Approval') { app.cases[id].status = 'Waiting Rate Approval'; app.cases[id].since = iso(r.h || 20); }
-      else { x.closedAt = '10/20/2026, 09:10:00 AM'; app.decisions[k] = { decision: 'approved', by: who, role: r.tier, comment: '', rate: ln.rates.selling.rate, fee: ln.rates.selling.fee, at: x.closedAt };
-        app.log.unshift({ t: x.closedAt, who: who, text: 'approved Selling rate', ic: 'check', detail: 'Requested ' + r.sell + '% + 1.5 EGP', id: key });
-        app.log.unshift({ t: x.closedAt, who: 'System', text: 'closed the request: every rate was approved', ic: 'check', detail: label(id) + ' moved to Underwriting Review', id: key }); }
-      app.rateReqs.push(x);
+      app.justMeta[k] = { by: m.by, at: '10/19/2026, 09:45:00 AM' };
+      if (r.st === 'Waiting Rate Approval') {
+        Object.assign(app.cases[id], { status: 'Waiting Rate Approval', since: iso(r.h || 20), approvers: [r.tier] });
+        app.log.unshift({ t: at, who: 'System', text: 'emailed the rate approval request to ' + who + ' (' + r.tier + ')', ic: 'send', detail: who.split(' ')[0].toLowerCase() + '@kashier.io · ' + app.cases[id].caseId, id: id });
+      } else app.decisions[k] = { decision: 'approved', by: who, role: r.tier, comment: '', rate: ln.rates.selling.rate, fee: ln.rates.selling.fee, at: '10/20/2026, 09:10:00 AM' };
     });
     // Service updates: changes to a service that is already active, each as patches that are applied when approved.
     const tierName = k => k === 'local' ? 'Local rates' : k.indexOf('intl-') === 0 ? 'International rate (' + k.slice(5) + ')' : k === 'selling' ? 'Selling rate' : k === 'wallet-onus' ? 'Wallet on-us rate' : k === 'wallet-offus' ? 'Wallet off-us rate' : k;
@@ -136,7 +132,8 @@ window.UW = (function () {
       const changes = u.ch.map(p => p.type === 'rate' ? { label: tierName(p.key), from: txt(sv.lines[p.li || 0].rates[p.key]), to: p.rate + '% + ' + p.fee + ' EGP' }
         : p.type === 'ops' ? { label: 'Advanced operations', from: (sv.ops || []).length ? sv.ops.join(', ') : 'None', to: p.ops.length ? p.ops.join(', ') : 'None' }
         : p.type === 'notes' ? { label: 'Notes', from: sv.notes || 'None', to: p.notes } : { label: 'Currencies', from: (sv.currencies || []).join(', '), to: p.list.join(', ') });
-      app.updates.push({ n: i + 1, key: key, caseId: 'CASE-' + (++c), status: u.st, service: u.svc, patches: u.ch, changes: changes, by: m.by, role: 'Salesperson', at: '10/19/2026, 10:00:00 AM', since: iso(u.h || 20),
+      const ro = u.ch.every(p => p.type === 'rate'), st = ro && u.st === 'Underwriting Review' ? 'Waiting Rate Approval' : u.st;
+      app.updates.push({ n: i + 1, key: key, caseId: 'CASE-' + (++c), status: st, approvers: ro ? (u.approvers || ['Sales Manager']) : [], decisions: {}, comment: u.comment || (ro ? 'The merchant doubled its monthly volume, and a competitor offered a lower rate.' : ''), commentBy: m.by, commentAt: '10/19/2026, 09:50:00 AM', service: u.svc, patches: u.ch, changes: changes, by: m.by, role: 'Salesperson', at: '10/19/2026, 10:00:00 AM', since: iso(u.h || 20),
         reject: u.st === 'Rejected' ? { source: 'uw', by: 'Underwriting team', role: 'Underwriting', comment: u.why, at: '10/20/2026, 11:30:00 AM' } : undefined, decision: u.st === 'Approved' ? { by: 'Rana Adel', at: '10/20/2026, 09:10:00 AM' } : undefined });
       app.log.unshift({ t: '10/19/2026, 10:00:00 AM', who: m.by, text: 'requested an update of the ' + label(u.svc) + ' service', ic: 'send', detail: changes.map(x => x.label + ': ' + (x.from == null || x.from === '' ? 'Not set' : x.from) + ' → ' + (x.to == null || x.to === '' ? 'Not set' : x.to)).join('; '), id: key });
     });
@@ -239,7 +236,7 @@ window.UW = (function () {
     { name: 'Suez Auto Parts', industry: 'Retail & E-commerce', email: 'sameh@suezauto.com', phone: '+20 100 707 7070', by: 'Mostafa Khaled', at: '26 Oct 2026', web: 'www.suezauto.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 26 }, { id: 'Online Basata', model: 'PF', st: 'Underwriting Review', h: 5, sell: 1.0 }] },
     { name: 'Qena Textile Trading', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Head of Sales', sell: 0.65, h: 6 }], industry: 'Retail & E-commerce', email: 'hoda@qenatextile.com', phone: '+20 111 708 8080', by: 'Karim Zaki', at: '26 Oct 2026', web: 'facebook.com/qenatextile', docs: DOCS_ON.concat(DOCS_BM),
-      svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Bank Submission', h: 33, req: { volume: '2500000', ticket: '850' } }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 7, sell: 1.0 }] },
+      svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Bank Submission', h: 33, req: { volume: '2500000', orders: '2950', ticket: '850', minTicket: '120', maxTicket: '6500' } }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 7, sell: 1.0 }] },
     { name: 'Damietta Furniture Mall', terms: [{ st: 'Rejected', qty: 4, h: 20, why: 'The delivery branch is missing. Add where the terminals are delivered.' }], industry: 'Retail & E-commerce', email: 'amr@damiettafurniture.com', phone: '+20 122 709 9090', by: 'Aya Muhammed', at: '27 Oct 2026', web: 'www.damiettafurniture.com', store: 'damietta.jpg', docs: DOCS_POS.concat(DOCS_ON),
       svc: [{ id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 4 }, { id: 'POS Wallet', model: 'PF', st: 'Underwriting Review', h: 12, sell: 1.0 }] },
     { name: 'Sohag Language School', industry: 'Education', email: 'mervat@sohagschool.edu', phone: '+20 100 710 1111', by: 'Nour Hamdy', at: '27 Oct 2026', web: 'www.sohagschool.edu', docs: DOCS_ON,
@@ -247,7 +244,7 @@ window.UW = (function () {
   ];
   /* Demo data saved in a visitor's browser by an older version lacks newer fields (MID, pricing detail, new applications), so it is
      reseeded when the version changes. Decisions made on the demo applications are lost when that happens. */
-  const DEMO_VER = 32;
+  const DEMO_VER = 33;
   function seedDemo(force) {
     const cur = j(DEMO_KEY);
     if (!force && cur && cur.__v === DEMO_VER) return;
@@ -302,7 +299,7 @@ window.UW = (function () {
     return { type: 'service', kind: 'activation', caseType: TYPE.activation, key: k, id: gid(s, id), sid: id, mid: midOf(s), caseId: c.caseId, status: c.status, ustatus: waitsBank(svc, c) ? 'Waiting Bank Rates' : ustatus(c.status, c), stage: c.stage || '', appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
       website: (s.websites || []).filter(Boolean).join(', '), websites: (s.websites || []).filter(Boolean), service: label(id), channel: chOf(id), model: svc.model || '', svc: svc, banks: [...new Set((svc.lines || []).map(x => x.bank).filter(Boolean))],
       submittedBy: s.submittedBy, submittedAt: s.submittedAt, terminals: s.terminals || '', submitComment: s.submitComment || '', since: new Date(since).toISOString(), hours: hours, sla: sla,
-      late: !!sla && hours > sla, reject: c.reject || null, liveSince: c.liveSince || '', assignee: l.assignee, local: l };
+      late: !!sla && hours > sla, reject: c.reject || null, liveSince: c.liveSince || '', assignee: c.status === 'Waiting Rate Approval' ? (c.approvers || []).map(t => APPROVER[t] || t).join(', ') : l.assignee, approvers: c.approvers || [], local: l };
   }
   /* An application case: the merchant's general information (business details, payout methods) changed after submission.
      It is applied to the application only when Underwriting approves it. */
@@ -317,10 +314,11 @@ window.UW = (function () {
   /* A service update: a change to a service that is already active. Approving applies its changes to the service. */
   function buildUpdate(s, x) {
     const sid = x.service, svc = s.svc[sid] || { lines: [] }, k = keyOf(s, x.key), l = local(k), since = x.since ? Date.parse(x.since) : CLOCK, hours = Math.max(0, (CLOCK - since) / 36e5), open = x.status === 'Underwriting Review';
-    return { type: 'update', kind: 'update', caseType: TYPE.update, key: k, id: gid(s, x.key), sid: x.key, serviceId: sid, mid: midOf(s), caseId: x.caseId, status: x.status, ustatus: ustatus(x.status, x), appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
+    const ro = isRateOnly(x);
+    return { type: 'update', kind: ro ? 'rate' : 'update', caseType: ro ? TYPE.rate : TYPE.update, rateOnly: ro, approvers: x.approvers || [], key: k, id: gid(s, x.key), sid: x.key, serviceId: sid, mid: midOf(s), caseId: x.caseId, status: x.status, ustatus: ro ? x.status : ustatus(x.status, x), appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
       website: (s.websites || []).filter(Boolean).join(', '), websites: (s.websites || []).filter(Boolean), service: label(sid), channel: chOf(sid), model: svc.model || '', svc: svc, banks: [...new Set((svc.lines || []).map(y => y.bank).filter(Boolean))],
       changes: x.changes || [], submittedBy: x.by || s.submittedBy, submittedAt: x.at || s.submittedAt, terminals: s.terminals || '', submitComment: '', since: new Date(since).toISOString(), hours: hours,
-      sla: open ? SLA['Underwriting Review'] : 0, late: open && hours > SLA['Underwriting Review'], reject: x.reject || null, decision: x.decision || null, assignee: l.assignee, local: l };
+      sla: open ? SLA['Underwriting Review'] : 0, late: open && hours > SLA['Underwriting Review'], reject: x.reject || null, decision: x.decision || null, assignee: x.status === 'Waiting Rate Approval' || ro ? (x.approvers || []).map(t => APPROVER[t] || t).join(', ') : l.assignee, local: l };
   }
   /* A POS terminals request: the number of terminals for the merchant's POS services, reviewed by the Underwriting agents. Approving prepares them for delivery. */
   const TERM_SLA = 48;
@@ -339,23 +337,19 @@ window.UW = (function () {
     else { x.status = 'Rejected'; x.reject = { by: C.user().name, role: 'Underwriting', comment: comment, at: nowStr() }; delete x.decision; addLog(s, x.key, 'rejected the terminals request', 'xcircle', comment); }
     x.since = new Date(CLOCK).toISOString(); save(s); return true;
   }
-  /* A rate approval request: rates below the published rates, decided by the Sales Manager or Head of Sales. Only they see these cases. */
+  /* Rate approvals: the Sales Manager and Head of Sales see the cases that wait for their level (a new service in Waiting Rate Approval,
+     or a rate change of an active service). Underwriting never sees a rate change, and sees a new service only from Underwriting Review. */
   const APPROVER = { 'Sales Manager': 'Nadia Salah', 'Head of Sales': 'Karim Zaki' };
-  function buildRate(s, x) {
-    const k = keyOf(s, x.key), since = x.since ? Date.parse(x.since) : CLOCK, hours = Math.max(0, (CLOCK - since) / 36e5), open = x.status === 'Waiting Rate Approval', svc = s.svc[x.service] || { lines: [] };
-    return { type: 'rate', kind: 'rate', caseType: TYPE.rate, key: k, id: gid(s, x.key), sid: x.key, serviceId: x.service, mid: midOf(s), caseId: x.caseId, status: x.status, ustatus: x.status, appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
-      service: label(x.service), channel: chOf(x.service), model: svc.model || '', svc: svc, banks: [...new Set((svc.lines || []).map(y => y.bank).filter(Boolean))], approvers: x.approvers || [], changes: [],
-      submittedBy: x.by || s.submittedBy, submittedAt: x.at || s.submittedAt, since: new Date(since).toISOString(), hours: hours, sla: open ? 48 : 0, late: open && hours > 48, reject: null, decision: null,
-      assignee: (x.approvers || []).map(t => APPROVER[t] || t).join(', '), local: blank() };
-  }
-  const myRates = s => { const u = C.user(); return u.sales ? (s.rateReqs || []).filter(x => (x.approvers || []).indexOf(u.tier) > -1) : []; };
+  const isRateOnly = x => (x.patches || []).length > 0 && (x.patches || []).every(p => p.type === 'rate');
+  const forMe = x => { const u = C.user(); return !!u.sales && (x.approvers || []).indexOf(u.tier) > -1; };
+  const svcShown = (s, id) => { const c = s.cases[id]; return c && (SHOWN.indexOf(c.status) > -1 || (c.status === 'Waiting Rate Approval' && forMe(c))); };
+  const updShown = x => isRateOnly(x) ? forMe(x) && ['Waiting Rate Approval', 'Approved', 'Rejected'].indexOf(x.status) > -1 : (KYC_SHOWN.indexOf(x.status) > -1 && !(x.reject && x.reject.source === 'approver')) || (x.status === 'Waiting Rate Approval' && forMe(x));
   function all() {
     seedDemo(); autoAssign();
-    return [].concat.apply([], states().map(s => s.order.filter(id => s.cases[id] && SHOWN.indexOf(s.cases[id].status) > -1).map(id => build(s, id))
+    return [].concat.apply([], states().map(s => s.order.filter(id => svcShown(s, id)).map(id => build(s, id))
       .concat((s.kyc || []).filter(x => KYC_SHOWN.indexOf(x.status) > -1).map(x => buildKyc(s, x)))
-      .concat((s.updates || []).filter(x => KYC_SHOWN.indexOf(x.status) > -1).map(x => buildUpdate(s, x)))
-      .concat((s.terms || []).filter(x => TERM_SHOWN.indexOf(x.status) > -1).map(x => buildTerm(s, x)))
-      .concat(myRates(s).map(x => buildRate(s, x))))).filter(canSee);
+      .concat((s.updates || []).filter(updShown).map(x => buildUpdate(s, x)))
+      .concat((s.terms || []).filter(x => TERM_SHOWN.indexOf(x.status) > -1).map(x => buildTerm(s, x))))).filter(canSee);
   }
   /* any: the application's own case drawer for Underwriting, which acts on every case of the application that is with Underwriting,
      including one still missing information and one assigned to another agent. */
@@ -363,11 +357,10 @@ window.UW = (function () {
     seedDemo(); autoAssign();
     const p = split(cid), s = p[0] ? stateFor(p[0]) : states()[0]; if (!s) return null;
     const id = p[1]; let c = null;
-    if (String(id).indexOf('upd:') === 0) { const x = (s.updates || []).filter(k => k.key === id)[0]; c = x && KYC_SHOWN.indexOf(x.status) > -1 ? buildUpdate(s, x) : null; }
-    else if (String(id).indexOf('rate:') === 0) { const x = (s.rateReqs || []).filter(k => k.key === id)[0]; c = x ? buildRate(s, x) : null; }
+    if (String(id).indexOf('upd:') === 0) { const x = (s.updates || []).filter(k => k.key === id)[0]; c = x && updShown(x) ? buildUpdate(s, x) : null; }
     else if (String(id).indexOf('term:') === 0) { const x = (s.terms || []).filter(k => k.key === id)[0]; c = x && TERM_SHOWN.indexOf(x.status) > -1 ? buildTerm(s, x) : null; }
     else if (String(id).indexOf('kyc:') === 0) { const x = (s.kyc || []).filter(k => k.key === id)[0]; c = x && KYC_SHOWN.indexOf(x.status) > -1 ? buildKyc(s, x) : null; }
-    else c = s.cases[id] && SHOWN.indexOf(s.cases[id].status) > -1 ? build(s, id) : null;
+    else c = svcShown(s, id) ? build(s, id) : null;
     return c && (any || canSee(c)) ? c : null;
   }
   /* Every submitted case reaches Underwriting, each on its own, and arrives complete. */
@@ -522,7 +515,7 @@ window.UW = (function () {
     'Pending Sales Action': [],
     Active: []
   };
-  const flowOf = c => c.type === 'rate' ? {} : c.type === 'terminals' ? FLOW.terminals : FLOW[c.type === 'service' ? (isBnpl(c) ? 'bnpl' : 'service') : 'change'];
+  const flowOf = c => c.type === 'rate' || c.rateOnly || c.ustatus === 'Waiting Rate Approval' ? {} : c.type === 'terminals' ? FLOW.terminals : FLOW[c.type === 'service' ? (isBnpl(c) ? 'bnpl' : 'service') : 'change'];
   /* Only the moves the workflow allows from the case's current status. */
   /* From Underwriting Review the status is never a menu choice: UW Approved happens only when Underwriting clicks Approve, and Pending Sales Action only when it
      clicks Reject, and each button changes the status itself. The workflow diagram still shows both moves. */
