@@ -739,8 +739,7 @@
     return { text: UW_SHOW[u][0], cls: UW_SHOW[u][1] };
   }
   const chipOf = (raw, x) => { const u = uwStatus(raw, x); return u ? `<span class="sc ${u.cls}">${esc(u.text)}</span>` : `<span class="sc ${STATUS_CLS[raw] || 'neu'}">${esc(raw)}</span>`; };
-  const waitsBank = id => reqOpen(id) && atBank(id);
-  const caseChip = id => waitsBank(id) ? '<span class="sc warn">Waiting Bank Rates</span>' : chipOf(caseStatus(id), S.cases[id] || {});
+  const caseChip = id => chipOf(caseStatus(id), S.cases[id] || {});
   const isEditable = s => s === 'New' || s === 'Rejected';
   /* The form is open until the first submit, and again when the salesperson chooses to fix a returned case. */
   const isEdit = () => !submitted() || !!S.adding || (!!S.fixing && hasRejectedCase());
@@ -850,7 +849,7 @@
       <p class="hint" style="margin:0">Sent to the bank with every service, as on the merchant's documents.${isUW() ? ' Only Sales can change them, through a KYC update.' : ' To change them, use Edit application details.'}</p><dl class="dl dl-s">${legalDl()}</dl></section>`;
   }
   /* The bank's data sheet for a service, ready to send: one row with the bank's own column names. Available to Underwriting from UW Approved on. */
-  const EXPORT_FROM = ['UW Approved', 'Sent to Bank', 'Waiting Bank Rates', 'Pending Onboarding Configurations', 'Active', 'Rejected by Bank'];
+  const EXPORT_FROM = ['UW Approved', 'Sent to Bank', 'Pending Onboarding Configurations', 'Active', 'Rejected by Bank'];
   function exportSheet(id) {
     if (!window.BankSheet) { toast('The data sheet could not be built'); return; }
     const L = LG(), x = legalOf(L, appO()), c = S.cases[id] || {}, web = S.websites.map(w => w.trim()).filter(Boolean)[0] || '';

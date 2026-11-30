@@ -33,7 +33,6 @@ window.UW = (function () {
     'UW Approved': { tone: 'positive', sc: 'ok', label: 'UW Approved' },
     'Pending Sales Action': { tone: 'warning', sc: 'warn', label: 'Pending Sales Action' },
     'Sent to Bank': { tone: 'neutral', sc: 'info', label: 'Sent to Bank' },
-    'Waiting Bank Rates': { tone: 'warning', sc: 'warn', label: 'Waiting Bank Rates' },
     'Pending Onboarding Configurations': { tone: 'neutral', sc: 'info', label: 'Pending Onboarding Configurations' },
     Active: { tone: 'positive', sc: 'ok', label: 'Active' },
     'Rejected by Bank': { tone: 'negative', sc: 'bad', label: 'Rejected by Bank' },
@@ -244,7 +243,7 @@ window.UW = (function () {
   ];
   /* Demo data saved in a visitor's browser by an older version lacks newer fields (MID, pricing detail, new applications), so it is
      reseeded when the version changes. Decisions made on the demo applications are lost when that happens. */
-  const DEMO_VER = 33;
+  const DEMO_VER = 34;
   function seedDemo(force) {
     const cur = j(DEMO_KEY);
     if (!force && cur && cur.__v === DEMO_VER) return;
@@ -291,12 +290,10 @@ window.UW = (function () {
   /* The MID of the business a case belongs to. The sales prototype's own application is Delta Pharma Group, MID-10200-100. */
   // A demo application always has a MID (derived from its number if an older save lacks it); only a real one can be pending.
   const midOf = s => s.mid || (s._src === 'demo' ? midFor(s.merchant.name, (parseInt(String(s.appId).slice(-4), 10) || 1400) - 1400) : 'MID-10200-100');
-  /* A PSP rate request sent to the bank, until Underwriting enters the rates the bank emails back. */
-  const waitsBank = (svc, c) => svc.model === 'PSP' && svc.rateMode === 'request' && !svc.bankRates && c.status === 'Bank Submission' && ['uwOk', 'bankOk', 'config'].indexOf(c.stage) < 0;
   function build(s, id) {
     const c = s.cases[id], svc = s.svc[id] || { lines: [] }, k = keyOf(s, id), l = local(k);
     const since = c.since ? Date.parse(c.since) : CLOCK, hours = Math.max(0, (CLOCK - since) / 36e5), sla = SLA[c.status];
-    return { type: 'service', kind: 'activation', caseType: TYPE.activation, key: k, id: gid(s, id), sid: id, mid: midOf(s), caseId: c.caseId, status: c.status, ustatus: waitsBank(svc, c) ? 'Waiting Bank Rates' : ustatus(c.status, c), stage: c.stage || '', appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
+    return { type: 'service', kind: 'activation', caseType: TYPE.activation, key: k, id: gid(s, id), sid: id, mid: midOf(s), caseId: c.caseId, status: c.status, ustatus: ustatus(c.status, c), stage: c.stage || '', appId: s.appId, merchant: s.merchant, entity: s.entity, industry: s.industry,
       website: (s.websites || []).filter(Boolean).join(', '), websites: (s.websites || []).filter(Boolean), service: label(id), channel: chOf(id), model: svc.model || '', svc: svc, banks: [...new Set((svc.lines || []).map(x => x.bank).filter(Boolean))],
       submittedBy: s.submittedBy, submittedAt: s.submittedAt, terminals: s.terminals || '', submitComment: s.submitComment || '', since: new Date(since).toISOString(), hours: hours, sla: sla,
       late: !!sla && hours > sla, reject: c.reject || null, liveSince: c.liveSince || '', assignee: c.status === 'Waiting Rate Approval' ? (c.approvers || []).map(t => APPROVER[t] || t).join(', ') : l.assignee, approvers: c.approvers || [], local: l };
@@ -472,7 +469,7 @@ window.UW = (function () {
   const goLive = c => move(c, 'Live', { liveSince: new Date(CLOCK).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) }, 'marked the ' + c.service + ' case Active', 'The onboarding configurations are done. The service is active.');
   /* The bank answer and what follows, each a manual step: Approved by Bank | Rejected by Bank | Missing Bank Requirements, then Pending Onboarding Configurations, then Active. */
   function bankReply(c, outcome, comment) {
-    if (c.ustatus !== 'Sent to Bank' && c.ustatus !== 'Waiting Bank Rates') return false;
+    if (c.ustatus !== 'Sent to Bank') return false;
     const bank = (c.banks || [])[0] || 'The bank', why = String(comment || '').trim();
     const rej = final => ({ reject: { source: 'uw', from: 'bank', final: final, by: bank, role: 'Bank', comment: why, at: nowStr() } });
     if (outcome === 'approved') return move(c, 'Bank Submission', { stage: 'config' }, 'recorded that ' + bank + ' approved the ' + c.service + ' case', why || 'Approved by the bank. The merchant configurations are being set up.');
@@ -487,7 +484,6 @@ window.UW = (function () {
     service: {
       'Underwriting Review': [['Approve', 'UW Approved'], ['Reject', 'Pending Sales Action']],
       'UW Approved': [['Send to bank', 'Sent to Bank']],
-      'Waiting Bank Rates': [['Missing bank requirements', 'Pending Sales Action', 'missing'], ['Rejected by bank', 'Rejected by Bank', 'rejected']],
       'Sent to Bank': [['Missing bank requirements', 'Pending Sales Action', 'missing'], ['Approved by bank', 'Pending Onboarding Configurations', 'approved'], ['Rejected by bank', 'Rejected by Bank', 'rejected']],
       'Pending Onboarding Configurations': [['Configurations done', 'Active']],
       'Pending Sales Action': [],
@@ -525,7 +521,7 @@ window.UW = (function () {
   const endNote = c => transitions(c).length ? '' : (c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review' ? 'Use the Approve or Reject button. The status changes when you click one.' : ((c.type === 'terminals' && TERM_END[c.ustatus]) || END[c.ustatus] || 'No moves from this status.'));
   /* Returning to Sales, a missing bank requirement and a bank rejection always say why. */
   const needsComment = t => t.to === 'Pending Sales Action' || t.to === 'Rejected by Bank' || t.to === 'Rejected';
-  function transition(c, t, comment) { return t.bank && (c.ustatus === 'Sent to Bank' || c.ustatus === 'Waiting Bank Rates') ? bankReply(c, t.bank, comment) : setStatus(c, t.to, comment); }
+  function transition(c, t, comment) { return t.bank && c.ustatus === 'Sent to Bank' ? bankReply(c, t.bank, comment) : setStatus(c, t.to, comment); }
   /* Any status, at any time, in either direction. A status written here replaces the earlier decision (rejection, go-live date) rather than stacking on it. */
   function setStatus(c, to, comment) {
     const why = String(comment || '').trim(), svc = c.service || c.caseType, bank = (c.banks || [])[0] || 'The bank', back = 'moved the ' + svc + ' case to ' + to;
