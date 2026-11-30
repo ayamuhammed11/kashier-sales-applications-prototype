@@ -1880,14 +1880,22 @@ ${docNo(n)}
     const types = Object.keys(DOCS).concat(['Other']);
     modal({ title: kind === 'doc' ? 'Add a document to this case' : 'Add a contract to this case', sub: `${esc(caseOfKey(key).id)} · ${esc(caseOfKey(key).name)}`,
       body: `${kind === 'doc' ? `<div class="fld"><label for="cdT">Document type</label><select class="sel" id="cdT"><option value="">Select document type</option>${types.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>` : `<div class="fld"><label for="cdT">Contract name</label><input class="inp" id="cdT" placeholder="e.g. Bank Misr PSP Agreement Annex"></div>`}
-        <div class="fld"><label for="cdF">File</label><input class="inp" id="cdF" type="file" accept=".pdf,.jpg,.jpeg,.png"><span class="hint">PDF, JPG or PNG.</span></div>
-        <div class="fld"><label for="cdN">Why is it needed? <span class="opt">(optional)</span></label><input class="inp" id="cdN" placeholder="e.g. The service model changed to PSP"></div>`,
+        <div class="fld"><span class="lbl" id="cdFl">File</span><input type="file" id="cdF" class="sr-only" accept=".pdf,.jpg,.jpeg,.png" aria-labelledby="cdFl" tabindex="-1"><div class="ups"><div class="up cdu" data-cdu></div></div></div>`,
       foot: `<button type="button" class="btn btn-outline" data-n>Cancel</button><button type="button" class="btn btn-primary" data-y disabled>Add ${kind === 'doc' ? 'document' : 'contract'}</button>`,
       bind(api) {
-        const T = api.el.querySelector('#cdT'), F = api.el.querySelector('#cdF'), N = api.el.querySelector('#cdN'), y = api.el.querySelector('[data-y]');
-        const ok = () => { y.disabled = !T.value.trim() || !F.files.length; };
-        T.oninput = T.onchange = ok; F.onchange = ok; api.el.querySelector('[data-n]').onclick = api.close;
-        y.onclick = () => { const d = { kind, type: T.value.trim(), file: F.files[0].name, note: N.value.trim(), by: ME.name, at: nowStr() }; caseDocs(key).push(d); log(`added ${kind === 'doc' ? 'a document' : 'a contract'} to the case: ${d.type}`, 'plus', d.file + (d.note ? ' · ' + d.note : ''), key); api.close(); rerender(); toast(`${d.type} added to ${caseOfKey(key).id}`); };
+        const T = api.el.querySelector('#cdT'), F = api.el.querySelector('#cdF'), U = api.el.querySelector('[data-cdu]'), y = api.el.querySelector('[data-y]');
+        let file = '';
+        // The same upload row as the application's documents: a hint and an Upload button, then the file as a removable chip with Replace.
+        const drawU = () => {
+          U.innerHTML = file ? `<div class="tt">${fileChip(file, '', {})}</div><div class="acts"><button type="button" class="btn btn-outline btn-sm" data-cdu-pick>${icon('upload', 'ic')}Replace</button></div>`
+            : `<div class="tt"><b>No file uploaded</b><span class="m">PDF, JPG or PNG · max 10 MB</span></div><div class="acts"><button type="button" class="btn btn-outline btn-sm" data-cdu-pick>${icon('upload', 'ic')}Upload file</button></div>`;
+          U.querySelector('[data-cdu-pick]').onclick = () => F.click();
+          const rm = U.querySelector('.file button'); if (rm) { rm.removeAttribute('data-act'); rm.onclick = () => { file = ''; F.value = ''; drawU(); ok(); }; }
+        };
+        const ok = () => { y.disabled = !T.value.trim() || !file; };
+        F.onchange = () => { if (F.files[0]) file = F.files[0].name; drawU(); ok(); };
+        T.oninput = T.onchange = ok; api.el.querySelector('[data-n]').onclick = api.close; drawU();
+        y.onclick = () => { const d = { kind, type: T.value.trim(), file, by: ME.name, at: nowStr() }; caseDocs(key).push(d); log(`added ${kind === 'doc' ? 'a document' : 'a contract'} to the case: ${d.type}`, 'plus', d.file + (d.note ? ' · ' + d.note : ''), key); api.close(); rerender(); toast(`${d.type} added to ${caseOfKey(key).id}`); };
       } });
   }
   /* The extra tabs of every case drawer: Documents (when the role may view or add) and Comments. */

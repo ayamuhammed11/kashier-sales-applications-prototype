@@ -636,3 +636,6 @@ body.locked { overflow: hidden; }
 .cm-on { font-size: 12px; color: var(--cadet-base); display: inline-flex; gap: 4px; align-items: center; }
 .cm-mail { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--cadet-base); }
 .cdoc-g { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+
+/* Upload row inside a dialog: no top divider, the box is the row. */
+.up.cdu { border-block-start: 0; }
