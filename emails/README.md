@@ -69,6 +69,7 @@ The backend sends these fields in `dynamic_template_data`. Every template also n
 - `rates[]`: `label`, `institution`, `value`.
 - `bank_rates_by` and `bank_rates_at`, for a PSP rate request. They show who entered the bank's rates.
 - `uw_approved_by`, `uw_approved_at`, and `bank_approved_at` (empty when the service skips the bank).
+- `bank_approval_ref`, `bank_mid` and `bank_tid`: what Underwriting recorded at **Approved by bank** (empty when the service skips the bank). For POS, `bank_tid` lists every TID, separated by commas.
 
 ## Example send
 

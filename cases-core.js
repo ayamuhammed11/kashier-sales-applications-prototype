@@ -24,12 +24,17 @@ window.Cases = (function () {
     /* Sales approvers: they act on their own rate approval requests; every other case is view only for them. */
     salesmgr: { key: 'salesmgr', name: 'Nadia Salah', initials: 'NS', label: 'Sales Manager', canReassign: false, sales: true, tier: 'Sales Manager', saRole: 'manager' },
     saleshead: { key: 'saleshead', name: 'Karim Zaki', initials: 'KZ', label: 'Head of Sales', canReassign: false, sales: true, tier: 'Head of Sales', saRole: 'head' },
-    /* An Underwriting user of the sales portal, opening a case from an application: acts on any case, under their own name. */
-    appuw:   { key: 'appuw',   name: 'Layla Hassan', initials: 'LH', label: 'Underwriting', canReassign: true },
+    /* Operations: sets up the merchant once the bank approves, and closes Pending Onboarding Configurations. Every other case is view only. */
+    ops:     { key: 'ops',     name: 'Hany Fathy',  initials: 'HF', label: 'Operations', canReassign: false, ops: true },
+    /* The application page acting for the Cases module: always the user signed in to the Cases module (see uwSelf), never a separate person. */
+    appuw:   { key: 'appuw',   name: 'Rana Adel',   initials: 'RA', label: 'Underwriting Agent', canReassign: true },
   };
   let actor = null;   // set only in memory, by a page that signs the user in itself (the application page)
   function actAs(k) { actor = k || null; }
-  function user() { if (actor) return USERS[actor]; let k = 'agent'; try { k = localStorage.getItem('kashierCasesUser') || 'agent'; } catch (e) { /* storage unavailable */ } return USERS[k] || USERS.agent; }
+  /* The Underwriting or Operations user signed in to the Cases module. The application page acts as this same person, so a case shows one
+     name whether it was changed from the Cases list or from the application. A Sales approver signed in here falls back to the first agent. */
+  function uwSelf() { let k = 'agent'; try { k = localStorage.getItem('kashierCasesUser') || 'agent'; } catch (e) { /* storage unavailable */ } const u = USERS[k]; return u && !u.sales && k !== 'appuw' ? u : USERS.agent; }
+  function user() { if (actor === 'appuw') { const u = uwSelf(); return Object.assign({}, u, { key: 'appuw', self: u.key, canReassign: !u.ops }); } if (actor) return USERS[actor]; let k = 'agent'; try { k = localStorage.getItem('kashierCasesUser') || 'agent'; } catch (e) { /* storage unavailable */ } return USERS[k] || USERS.agent; }
   function setUser(k) { try { localStorage.setItem('kashierCasesUser', k); } catch (e) { /* storage unavailable */ } }
   // Decisions made here are recorded under whoever is signed in, not a fixed name.
   ME.name = user().name; ME.initials = user().initials;
@@ -398,7 +403,7 @@ window.Cases = (function () {
     if (d) closeDrawer(d.id);
   });
 
-  return { K: K, ME: ME, TEAM: TEAM, user: user, actAs: actAs, legalData: legalData, saveLegal: saveLegal, bmApplies: bmApplies, bmGate: bmGate, bmSheets: bmSheets, bmReadySheets: bmReadySheets, bmSent: bmSent, bmReady: bmReady, bmBatches: bmBatches, bmSend: bmSend, INTERNAL_TYPES: INTERNAL_TYPES, internalDocs: internalDocs, addInternalDoc: addInternalDoc, removeInternalDoc: removeInternalDoc, CATALOG: CATALOG, ratesFor: ratesFor, contractsRequired: contractsRequired, STATUS: STATUS, icon: icon, esc: esc, fmtDate: fmtDate, fmtDateTime: fmtDateTime, initials: initials, ageOf: ageOf, chip: chip,
+  return { K: K, ME: ME, TEAM: TEAM, user: user, uwSelf: uwSelf, actAs: actAs, legalData: legalData, saveLegal: saveLegal, bmApplies: bmApplies, bmGate: bmGate, bmSheets: bmSheets, bmReadySheets: bmReadySheets, bmSent: bmSent, bmReady: bmReady, bmBatches: bmBatches, bmSend: bmSend, INTERNAL_TYPES: INTERNAL_TYPES, internalDocs: internalDocs, addInternalDoc: addInternalDoc, removeInternalDoc: removeInternalDoc, CATALOG: CATALOG, ratesFor: ratesFor, contractsRequired: contractsRequired, STATUS: STATUS, icon: icon, esc: esc, fmtDate: fmtDate, fmtDateTime: fmtDateTime, initials: initials, ageOf: ageOf, chip: chip,
     all: all, get: get, local: local, assign: assign, addEvent: addEvent, checks: checks, progress: progress, setReview: setReview, payoutState: payoutState,
     approve: approve, reject: reject, goLive: goLive, addNote: addNote, activity: activity, mountShell: mountShell, toast: toast,
     openDrawer: openDrawer, closeDrawer: closeDrawer, openModal: openModal, closeModal: closeModal, caseNo: caseNo, docKey: docKey, conKey: conKey, conName: conName };

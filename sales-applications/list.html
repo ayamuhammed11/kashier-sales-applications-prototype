@@ -7,8 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Noto+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="shared/base.css?v=20261201b">
-<link rel="stylesheet" href="shared/sa.css?v=20261201b">
+<link rel="stylesheet" href="shared/base.css?v=20261201g">
+<link rel="stylesheet" href="shared/sa.css?v=20261201g">
 <link rel="stylesheet" href="../components/filter-bar.css">
 <style>
   /* My Applications list: agent-portal shell, styleguide list page (tables.md) */
@@ -103,7 +103,10 @@
 <body>
 <script src="../components/filter-bar.js"></script>
 <script src="shared/agent-icons.js"></script>
-<script src="shared/sa-core.js?v=20261201b"></script>
+<script src="shared/sa-core.js?v=20261201g"></script>
+<script src="../rate-decisions.js?v=20261201g"></script>
+<script src="../cases-core.js?v=20261201g"></script>
+<script src="../uw-core.js?v=20261201g"></script>
 <script>
 (function () {
   const { icon, esc } = SA;
@@ -153,6 +156,36 @@
     ROWS.push({ id: 'V-' + String(i + 1).padStart(3, '0'), biz: b[0], industry: b[1], contact: b[2], email: b[3], mid: `MID-${9100 + i * 53}-${String(100 + (i * 71) % 900)}`, sales: SALES[i % (i % 4 === 3 ? 4 : 3)], assigned: iso(assigned), last: iso(since), since: iso(since), cases: POOL.slice(0, 1 + (i % 3)).map((svc, k) => ({ id: 'CASE-' + String(900 + i * 4 + k), svc, status: 'Live' })) });
   });
 
+  /* Merchants with a real application (the ones the Cases module shows, and the sample application of this prototype): the row takes its
+     cases, contact, salesperson and dates from that application and opens it, so the list, the application and the Cases page agree. */
+  (function useRealApps() {
+    const CLK = new Date(TODAY + 'T12:00:00').getTime();
+    const hrs = t => t ? Math.max(0, Math.round((CLK - Date.parse(t)) / 36e5)) : null;
+    const dOf = t => { const d = new Date(t); return isNaN(d) ? null : d; };
+    const rowOf = (a, extra) => {
+      const cases = (a.order || []).filter(id => a.cases && a.cases[id]).map(id => { const c = a.cases[id], x = { id: c.caseId, svc: id, status: c.status };
+        if (WAIT_SLA[c.status]) x.hours = hrs(c.since);
+        if (c.status === 'Rejected') x.reject = [(c.reject && c.reject.role) || 'Underwriting', (c.reject && c.reject.comment) || '', 1];
+        if (c.status === 'Waiting Rate Approval') { x.tier = (c.approvers || [])[0] || 'Sales Manager'; x.pending = 1; }
+        return x; });
+      const more = [].concat(a.kyc || [], a.terms || [], a.updates || []).map(x => x.status === 'Pending Review' ? 'Underwriting Review' : x.status);
+      const ds = (a.log || []).map(e => dOf(e.t)).filter(Boolean), last = ds.length ? new Date(Math.min(CLK, Math.max(...ds))) : new Date(CLK);
+      const sub = dOf(a.submittedAt) || last, assigned = new Date(sub.getTime() - 9 * 864e5);
+      return Object.assign({ biz: a.merchant.name, industry: a.industry, contact: (a.legal && a.legal.ownerName) || '', email: a.merchant.email, mid: a.mid || '', cases, more,
+        sales: a.submittedBy || 'Aya Muhammed', assigned: iso(assigned), last: iso(last) }, extra);
+    };
+    let demo = {};
+    try { if (window.UW && UW.all) UW.all(); demo = JSON.parse(localStorage.getItem('kashierUwDemoApps') || '{}'); } catch (e) { demo = {}; }
+    Object.keys(demo).filter(k => k.indexOf('__') !== 0).forEach(k => {
+      const a = demo[k]; if (!a || !a.merchant) return;
+      const r = rowOf(a, { id: a.appId, app: a.appId }), i = ROWS.findIndex(x => x.biz === a.merchant.name);
+      if (i > -1) { r.mid = ROWS[i].mid || r.mid; ROWS[i] = r; } else ROWS.push(r);
+    });
+    // The sample application of this prototype (saved by the application page): its own row, opened without parameters.
+    try { const main = JSON.parse(localStorage.getItem('sa-dir-final') || 'null'), i = ROWS.findIndex(x => x.biz === 'Delta Pharma Group');
+      if (i > -1) ROWS[i] = main && main.appId && main.cases ? rowOf(main, { id: ROWS[i].id, mid: ROWS[i].mid, main: true }) : Object.assign(ROWS[i], { cases: [], main: true }); } catch (e) { /* storage unavailable */ }
+  })();
+
   /* ----- state ----- */
   const st = { role: 'sales', tab: 'All', q: '', page: 1, size: 10, data: 'loaded', filters: {} };
   try { Object.assign(st, JSON.parse(sessionStorage.getItem('sa-list') || '{}')); } catch (e) { }
@@ -172,7 +205,7 @@
   const PENDING = ['Waiting Rate Approval', 'Underwriting Review', 'Bank Submission'];
   const APP_STATUSES = ['New', 'Has Pending Cases', 'Has Rejected Cases', 'Cases Completed'];
   const APP_CHIP = { New: 'info', 'Has Pending Cases': 'warn', 'Has Rejected Cases': 'bad', 'Cases Completed': 'ok' };
-  const appStatus = r => !r.cases.length ? 'New' : r.cases.some(c => c.status === 'Rejected') ? 'Has Rejected Cases' : r.cases.some(c => PENDING.includes(c.status)) ? 'Has Pending Cases' : 'Cases Completed';
+  const appStatus = r => { const all = r.cases.map(c => c.status).concat(r.more || []); return !r.cases.length ? 'New' : all.includes('Rejected') ? 'Has Rejected Cases' : all.some(x => PENDING.includes(x)) ? 'Has Pending Cases' : 'Cases Completed'; };
   /* Waiting time of an application = its longest pending case; late = any pending case past the target for its stage. */
   const waitOf = r => { const hs = r.cases.filter(c => c.hours != null).map(c => c.hours); return hs.length ? Math.max(...hs) : null; };
   const lateOf = r => r.cases.some(c => c.hours != null && c.hours > WAIT_SLA[c.status]);
@@ -188,7 +221,10 @@
   };
   const fmtD = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   const init = n => n.replace(/^Dr\.\s*/, '').split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  const openHref = r => (!r.cases.length ? 'application.html?state=new' : `application.html?state=ready&mid=${encodeURIComponent(r.mid)}&cases=${encodeURIComponent(r.cases.map(c => c.svc + '~' + c.status + (c.reject && c.reject[0] === 'Onboarding team' ? ':uw' : '') + (c.hours != null ? '@' + c.hours : '')).join('|'))}`) + (r.since ? `&since=${r.since}` : '') + `&as=${st.role}`;
+  /* A row opens its own application. A lead without one opens the sample application with the lead's merchant (name, industry, contact). */
+  const leadQs = r => `&biz=${encodeURIComponent(r.biz)}&ind=${encodeURIComponent(r.industry)}&email=${encodeURIComponent(r.email)}&contact=${encodeURIComponent(r.contact)}&mid=${encodeURIComponent(r.mid)}`;
+  const openHref = r => r.app ? `application.html?app=${encodeURIComponent(r.app)}&as=${st.role}` : r.main ? `application.html?as=${st.role}`
+    : (!r.cases.length ? 'application.html?state=new' + leadQs(r) : `application.html?state=ready${leadQs(r)}&cases=${encodeURIComponent(r.cases.map(c => c.svc + '~' + c.status + (c.reject && c.reject[0] === 'Onboarding team' ? ':uw' : '') + (c.hours != null ? '@' + c.hours : '')).join('|'))}`) + (r.since ? `&since=${r.since}` : '') + `&as=${st.role}`;
 
   /* ----- render ----- */
   function header() {

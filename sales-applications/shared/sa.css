@@ -115,6 +115,7 @@ textarea.inp { height: auto; min-height: 72px; padding: 10px 12px; resize: verti
 .inp:focus, .sel:focus { outline: 1px solid var(--primary); border-color: var(--primary); }
 .inp:disabled, .sel:disabled { background: var(--muted); color: var(--muted-fg); cursor: not-allowed; }
 .inp.err, .sel.err, .money.err { border-color: var(--destructive); }
+.hint.err-t { color: var(--destructive); }
 .sel.is-empty { color: var(--cadet-05); }
 
 /* money input: value + unit */

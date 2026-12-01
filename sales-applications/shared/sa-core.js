@@ -150,8 +150,10 @@
     { name: 'POS services', docs: ['Store Lease / Location Proof'], channel: 'POS' }
   ];
   const TAX_DOC = 'Tax Identification Card';
-  const PAYOUT_BANKS = { 'National Bank of Egypt': ['Main Branch', 'Nasr City', 'Heliopolis', 'Maadi'], 'Banque Misr': ['Main Branch', 'Zamalek', 'Dokki', 'New Cairo'],
-    CIB: ['Smart Village', 'Mohandessin', 'Korba'], 'QNB Alahli': ['Downtown Cairo', 'Sheikh Zayed', 'Alexandria, Smouha'] };
+  const PAYOUT_BANKS = {
+    'National Bank of Egypt': ['Main Branch', 'Nasr City', 'Heliopolis', 'Maadi', 'Dokki', 'Garden City', 'Ismailia', 'Marsa Matrouh', 'Damanhour', 'Mansoura', 'Suez', 'Damietta'],
+    'Banque Misr': ['Main Branch', 'Zamalek', 'Dokki', 'New Cairo', 'Mohandessin', 'Aswan', 'Luxor', 'Beni Suef', 'Sharm El Sheikh', 'Port Said', 'Hurghada', 'Qena'],
+    CIB: ['Smart Village', 'Mohandessin', 'Korba', 'Tanta', 'Fayoum', 'Sohag'], 'QNB Alahli': ['Downtown Cairo', 'Sheikh Zayed', 'Alexandria, Smouha'] };
   const WALLETS = ['Vodafone Cash', 'Orange Cash', 'e& Cash', 'WE Pay'];
 
   /* ---------- State ---------- */
@@ -159,12 +161,14 @@
   const ROLES = {
     sales: { key: 'sales', name: 'Aya Muhammed', email: 'aya@kashier.io', init: 'AM', role: 'Salesperson' },
     manager: { key: 'manager', name: 'Nadia Salah', email: 'nadia@kashier.io', init: 'NS', role: 'Sales Manager', tier: 'Sales Manager' },
-    uw: { key: 'uw', name: 'Layla Hassan', email: 'layla@kashier.io', init: 'LH', role: 'Underwriting', tier: 'Underwriting' },
+    uw: { key: 'uw', name: 'Rana Adel', email: 'rana@kashier.io', init: 'RA', role: 'Underwriting', tier: 'Underwriting' },   // set to the Cases user at start
+    ops: { key: 'ops', name: 'Hany Fathy', email: 'hany@kashier.io', init: 'HF', role: 'Operations' },
     head: { key: 'head', name: 'Karim Zaki', email: 'karim@kashier.io', init: 'KZ', role: 'Head of Sales', tier: 'Head of Sales' }
   };
   let ME = ROLES.sales;
   const isApprover = () => !!ME.tier;
-  const nowStr = () => new Date().toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  /* Actions are stamped on the prototype's day (CLOCK) at the current time of day, so they sort after the demo events and waiting times agree. */
+  const nowStr = () => { const n = new Date(), d = new Date(CLOCK); d.setHours(n.getHours(), n.getMinutes(), n.getSeconds()); return d.toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
   function blankLine() { return { bank: '', adv: false, rates: {}, rule: null, custom: false }; }
   function blankState() {
     return {
@@ -778,12 +782,12 @@
      its own end-aligned row at the start of the content (like Export CSV / Add Document Type there). */
   const chevR = '<svg class="ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' + (window.AGENT_ICONS ? AGENT_ICONS['chevron-right'] : '') + '</svg>';
   function headTop() {
-    const last = S.log[0], title = S.adding ? 'Request New Service' : isEdit() ? 'Complete Onboarding Application' : 'Onboarding Application';
+    const last = S.log.reduce((m, e) => !m || (Date.parse(e.t) || 0) > (Date.parse(m.t) || 0) ? e : m, null), title = S.adding ? 'Request New Service' : isEdit() ? 'Complete Onboarding Application' : 'Onboarding Application';
     return `<header class="hdr"><div class="hdr-l">
         <nav class="crumb" aria-label="Breadcrumb"><a href="#">My Applications</a>${chevR}<span aria-current="page">${S.adding ? esc(S.merchant.name) : isEdit() ? title : esc(S.merchant.name)}</span></nav>
         <h1>${title}</h1>
         <p class="desc">${S.adding ? 'Add the services this merchant needs, then the documents and contracts they require. Each new service is submitted as its own case; the services already on the application are not changed.' : isEdit() && submitted() ? 'One or more cases were returned to you. Change the rejected rates and resubmit. The other cases carry on unchanged.' : isEdit() ? 'Finish onboarding this lead into a live merchant. Capture their business criteria and services below. The required documents checklist updates automatically as you go, exactly like the merchant will see it.' : 'Everything about this merchant in one place. Open a case to see its full details and logs.'}</p>
-        <div class="ph-meta">${isEdit() && submitted() && !S.adding ? appChip() : ''}${submitted() ? `<span class="mi"><b>${esc(S.appId)}</b></span>` : ''}<span class="mi">${icon('link', 'ic-14')}<span>Zoho CRM record <a href="#" target="_blank" rel="noopener">ZOHO-00002 ${icon('ext', 'ic-14')}</a></span></span>${last ? `<span class="mi">${icon('clock', 'ic-14')}<span>Last activity ${esc(whenStr(last.t))} by ${esc(last.who)} · <button type="button" class="link-btn" data-act="logs">View logs</button></span></span>` : ''}</div>
+        <div class="ph-meta">${isEdit() && submitted() && !S.adding ? appChip() : ''}${submitted() ? `<span class="mi"><b>${esc(S.appId)}</b></span>` : ''}<span class="mi">${icon('link', 'ic-14')}<span>Zoho CRM record <a href="#" target="_blank" rel="noopener">${esc(S.zoho || 'ZOHO-00002')} ${icon('ext', 'ic-14')}</a></span></span>${last ? `<span class="mi">${icon('clock', 'ic-14')}<span>Last activity ${esc(whenStr(last.t))} by ${esc(last.who)} · <button type="button" class="link-btn" data-act="logs">View logs</button></span></span>` : ''}</div>
       </div><button type="button" class="profile" aria-label="Account: ${ME.name}"><span class="pav">${ME.init}</span><span class="pdata"><span class="pname">${ME.name}</span><span class="pmail">${ME.email}</span></span>${icon('chevron', 'ic-16')}</button></header>`;
   }
   /* Page actions row: Watch / Unwatch for approvers (FIN-28612). Cancel and Reopen live on each case (FIN-28567, FIN-30327). */
@@ -1278,7 +1282,7 @@ ${docNo(n)}
       <hr class="tm-sep"><button type="button" role="menuitem" class="tm-row tm-plain" data-wf>View workflow</button></div>`;
     popover(btn, html, el => {
       el.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); });
-      el.querySelectorAll('[data-ti]').forEach(x => { x.onclick = () => { const t = ts[+x.dataset.ti]; closePop(); if (UW.needsComment(t)) moveComment(c, t, cm => run(t, cm)); else run(t, ''); }; });
+      el.querySelectorAll('[data-ti]').forEach(x => { x.onclick = () => { const t = ts[+x.dataset.ti]; closePop(); const f = UW.stepForm && UW.stepForm(c, t); if (f) stepModal(c, t, f, d => run(t, '', d)); else if (UW.needsComment(t)) moveComment(c, t, cm => run(t, cm)); else run(t, ''); }; });
       el.querySelector('[data-wf]').onclick = () => { closePop(); workflowDrawer(c); };
       const first = el.querySelector('.tm-row'); if (first) first.focus();
     }, { width: 360 });
@@ -1295,6 +1299,40 @@ ${docNo(n)}
         y.onclick = () => { api.close(); done(x.value.trim()); };
       } });
   }
+  /* A bank step records what happened: the fields (and, for Configurations done, the checklist) must be complete before the move. */
+  function stepModal(c, t, f, done) {
+    const fld = x => `<div class="fld"><label for="sf-${x.k}">${esc(x.l)}${x.opt ? ' <span class="muted">(optional)</span>' : ''}</label>${x.area ? `<textarea class="inp" id="sf-${x.k}" data-sf="${x.k}" placeholder="${esc(x.ph || '')}"></textarea>`
+      : `<input class="inp" id="sf-${x.k}" data-sf="${x.k}" type="${x.type || 'text'}" value="${esc(x.def || '')}" placeholder="${esc(x.ph || '')}" ${x.mono ? 'dir="ltr" inputmode="text" autocomplete="off"' : ''} aria-describedby="sf-${x.k}-h">`}${x.hint || x.err ? `<span class="hint" id="sf-${x.k}-h" data-sfh="${x.k}">${esc(x.hint || '')}</span>` : ''}</div>`;
+    const checks = f.checks ? `<fieldset class="fld" style="border:0;padding:0;margin:0"><legend style="padding:0;margin-block-end:8px">Checklist <span class="muted">· every item is required</span></legend><div class="opt-l">${f.checks.map((x, i) => `<label class="cbx"><input type="checkbox" data-sc="${i}">${esc(x)}</label>`).join('')}</div></fieldset>` : '';
+    modal({ title: `${esc(f.title)}?`, sub: `${esc(c.caseId)} moves from ${stChip(c.ustatus)} to ${stChip(t.to)}.`,
+      body: `<div style="display:grid;gap:16px">${checks}${f.fields.map(fld).join('')}</div>`,
+      foot: `<button type="button" class="btn btn-outline" data-n>Cancel</button><button type="button" class="btn btn-primary" data-y disabled>${esc(t.name)}</button>`,
+      bind(api) {
+        const el = api.el, y = el.querySelector('[data-y]'), val = k => (el.querySelector(`[data-sf="${k}"]`).value || '').trim();
+        const bad = x => !x.opt && (!val(x.k) || (x.re && !new RegExp(x.re).test(val(x.k))));
+        const check = () => {
+          f.fields.forEach(x => { const h = el.querySelector(`[data-sfh="${x.k}"]`), inp = el.querySelector(`[data-sf="${x.k}"]`), wrong = !!val(x.k) && x.re && !new RegExp(x.re).test(val(x.k));
+            inp.setAttribute('aria-invalid', wrong ? 'true' : 'false'); inp.classList.toggle('err', !!wrong); if (h) { h.textContent = wrong ? x.err : (x.hint || ''); h.classList.toggle('err-t', !!wrong); } });
+          const allChecked = !f.checks || [...el.querySelectorAll('[data-sc]')].every(b => b.checked);
+          y.disabled = !allChecked || f.fields.some(bad);
+        };
+        el.addEventListener('input', check); el.addEventListener('change', check); check();
+        el.querySelector('[data-n]').onclick = api.close;
+        y.onclick = () => { const d = {}; f.fields.forEach(x => { d[x.k] = val(x.k); }); if (d.tid) d.tid = d.tid.split(',').map(s => s.trim().toUpperCase()).filter(Boolean).join(', ');
+          if (f.checks) d.checks = f.checks.slice(); api.close(); done(d); };
+      } });
+  }
+  /* What the bank steps recorded on a service case: the submission, the bank approval (MID, TIDs) and the Operations checklist. */
+  function bankRecHTML(c) {
+    const s = c.bankSent, a = c.bankAnswer, g = c.config; if (!s && !a && !g) return '';
+    const day = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+    const when = t => { const d = new Date(t); return isNaN(d) ? String(t || '').split(',')[0] : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); };
+    const by = x => `<span class="muted">${esc(x.by)} · ${esc(when(x.at))}</span>`;
+    return `<section class="cd-s"><h3 class="sub-h">Bank and onboarding</h3><dl class="dl">
+      ${s ? `<dt>Sent to the bank</dt><dd>${esc(day(s.date) || when(s.at))}${s.ref ? ` · Reference <b dir="ltr">${esc(s.ref)}</b>` : ''}<br>${by(s)}${s.note ? `<br>${esc(s.note)}` : ''}</dd>` : ''}
+      ${a && a.decision === 'Approved' ? `<dt>Bank approval</dt><dd>${a.ref ? `Reference <b dir="ltr">${esc(a.ref)}</b><br>` : ''}${by(a)}${a.note ? `<br>${esc(a.note)}` : ''}</dd><dt>Bank MID</dt><dd dir="ltr" style="text-align:start">${esc(a.mid || '—')}</dd><dt>${String(a.tid || '').indexOf(',') > -1 ? 'TIDs' : 'TID'}</dt><dd dir="ltr" style="text-align:start">${esc(a.tid || '—')}</dd>` : ''}
+      ${g ? `<dt>Configurations</dt><dd><ul style="margin:0;padding-inline-start:18px">${(g.checks || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${by(g)}${g.note ? `<br>${esc(g.note)}` : ''}</dd>` : ''}</dl></section>`;
+  }
   /* The whole workflow: every status and the moves out of it, the current one marked. */
   function workflowDrawer(c) {
     const f = UW.flowOf(c);
@@ -1307,9 +1345,9 @@ ${docNo(n)}
   const UW_OK = { name: 'Approve', to: 'UW Approved', bank: '' }, UW_REJ = { name: 'Reject', to: 'Pending Sales Action', bank: '' };
   const uwDecide = off => `<button type="button" class="btn btn-outline-danger btn-sm" data-cd-uwrej ${off ? 'disabled' : ''}>Reject</button><button type="button" class="btn btn-primary btn-sm" data-cd-uwok ${off ? 'disabled' : ''}>${icon('tick', 'ic', 2)}Approve</button>`;
   /* A move from the application's drawer: the Cases module records it, then the drawer shows the case again. */
-  function uwMove(id, t, comment) {
+  function uwMove(id, t, comment, data) {
     if (!ext) Cases.actAs('appuw');
-    const c = UW.get(uwId(id), true), ok = c && UW.transition(c, t, comment);
+    const c = UW.get(uwId(id), true), ok = c && UW.transition(c, t, comment, data);
     if (!ext) Cases.actAs(null);
     if (ok) { reloadS(); toast(`${c.caseId}: ${t.name}. Now ${t.to}.`); }
     rerender();
@@ -1324,7 +1362,7 @@ ${docNo(n)}
   function bindUw(b, id) {
     const ok = b.querySelector('[data-cd-uwok]'); if (ok) ok.onclick = () => uwMove(id, UW_OK, '');
     const rj = b.querySelector('[data-cd-uwrej]'); if (rj) rj.onclick = () => { const c = UW.get(uwId(id), true); if (c) moveComment(c, Object.assign({}, UW_REJ, { name: 'Reject' }), cm => uwMove(id, UW_REJ, cm)); };
-    const sb = b.querySelector('[data-stbtn]'); if (sb) sb.onclick = () => { const c = UW.get(uwId(id), true); if (c) statusMenu(sb, c, (t, cm) => uwMove(id, t, cm)); };
+    const sb = b.querySelector('[data-stbtn]'); if (sb) sb.onclick = () => { const c = UW.get(uwId(id), true); if (c) statusMenu(sb, c, (t, cm, d) => uwMove(id, t, cm, d)); };
     const as = b.querySelector('[data-cd-assign]'); if (as) as.onchange = () => { const c = UW.get(uwId(id), true); if (c && UW.assign(c, as.value)) toast('Reassigned to ' + as.value); rerender(); };
     b.querySelectorAll('[data-cd-view]').forEach(x => { x.onclick = () => drawer({ size: 'xl', title: esc(x.dataset.l), sub: esc(x.dataset.cdView), render(api) { api.body.innerHTML = `<div class="fprev fprev-lg">${icon('doc', 'ic-24')}<b>${esc(x.dataset.cdView)}</b><span class="hint">Preview of the uploaded file. The prototype does not store real files.</span></div>`; } }); });
     b.querySelectorAll('[data-cd-dl]').forEach(x => { x.onclick = () => toast('Downloading ' + x.dataset.cdDl); });
@@ -1355,14 +1393,14 @@ ${docNo(n)}
       const note = st === 'Canceled' ? `Canceled. View only.${c.cancelComment ? ' Comment: ' + esc(c.cancelComment) : ''}`
         : st === 'Live' ? `The merchant went live with this service on ${esc(liveOf(id))}. View only.`
         : st === 'Waiting Rate Approval' ? `Waiting for the ${esc((c.approvers && c.approvers.length ? c.approvers : tiersOf(id)).join(' and the '))} to approve the rates. Once every rate is approved, this case moves to Underwriting Review. If a rate is rejected, it comes back to the salesperson.`
-        : st === 'Rejected' ? 'Returned to the salesperson.' : uwAct && uwCanAct() ? 'With Underwriting. Change the status as the case moves on.' : `Submitted on ${esc(S.submittedAt)}. View only.`;
+        : st === 'Rejected' ? 'Returned to the salesperson.' : uwAct && uc.ustatus === 'Pending Onboarding Configurations' ? (ME.key === 'ops' && uwCanAct() ? 'The bank approved. Set up the merchant, then mark the configurations done.' : 'With Operations. They set up the merchant and mark the configurations done.') : uwAct && uwCanAct() ? 'With Underwriting. Change the status as the case moves on.' : `Submitted on ${esc(S.submittedAt)}. View only.`;
       const allBtn = mineSvc(id) && myRates(id).length > 1 ? `<button type="button" class="btn btn-primary btn-sm" data-cd="sall">${icon('tick', 'ic', 2)}Approve all my rates (${myRates(id).length})</button>` : '';
       const act = st === 'Live' || isUW() ? (uwAct && uc.ustatus === 'Underwriting Review' ? uwDecide(!uwCanAct()) : '') : allBtn ? allBtn : st === 'Canceled' ? `<button type="button" class="btn btn-outline btn-sm" data-cd="reopen">${icon('arrows', 'ic')}Reopen Case</button>` : `<button type="button" class="btn btn-outline-danger btn-sm" data-cd="cancel">Cancel Case</button>`;
       caseDr.api.setTitle(`${esc(label(id))}`, `${esc(c.caseId || '')} · ${esc(S.merchant.name)}`);
-      caseDr.api.body.innerHTML = `<div class="cd-top"><div class="cd-st">${uwAct ? statusBtn(uc, !uwCanAct()) : caseChip(id)}<span class="cid">${esc(c.caseId || '')}</span><span class="tag info">${chOf(id)}</span><span class="sp"></span>${act}${uwAct && EXPORT_FROM.includes(uc.ustatus) && !isBnplId(id) ? `<button type="button" class="btn btn-outline btn-sm" data-cd="export">${icon('download', 'ic')}Export data sheet</button>` : ''}</div><p class="case-n">${note}</p>${st === 'Bank Submission' ? waitBox(id) : ''}${st === 'Rejected' ? rejectBox(id) + (isUW() ? '' : '<div><button type="button" class="btn btn-primary btn-sm" data-cd="fix">Review and resubmit</button></div>') : ''}</div>
+      caseDr.api.body.innerHTML = `<div class="cd-top"><div class="cd-st">${uwAct ? statusBtn(uc, !uwCanAct()) : caseChip(id)}<span class="cid">${esc(c.caseId || '')}</span><span class="tag info">${chOf(id)}</span><span class="sp"></span>${act}${uwAct && ME.key !== 'ops' && EXPORT_FROM.includes(uc.ustatus) && !isBnplId(id) ? `<button type="button" class="btn btn-outline btn-sm" data-cd="export">${icon('download', 'ic')}Export data sheet</button>` : ''}</div><p class="case-n">${note}</p>${st === 'Bank Submission' ? waitBox(id) : ''}${st === 'Rejected' ? rejectBox(id) + (isUW() ? '' : '<div><button type="button" class="btn btn-primary btn-sm" data-cd="fix">Review and resubmit</button></div>') : ''}</div>
         <div class="cd-tabs" role="tablist" aria-label="Case sections"><button type="button" role="tab" aria-selected="${caseDr.tab === 'details'}" data-cdt="details">Details</button>${extraTabs(id, caseDr.tab)}<button type="button" role="tab" aria-selected="${caseDr.tab === 'log'}" data-cdt="log">Activity log<span class="c">${S.log.filter(e => e.id === id || !e.id).length}</span></button></div>
         ${caseDr.tab === 'cm' ? extraBody(id, caseDr.tab) : caseDr.tab === 'log' ? `<section class="cd-s">${caseLogHTML(id)}</section>` : `${trackOf(id) ? `<section class="cd-s"><h3 class="sub-h">Progress</h3>${trackOf(id)}</section>` : ''}
-        <section class="cd-s"><h3 class="sub-h">Service details</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(c.caseId || '')}</dd><dt>Service</dt><dd>${esc(nmOf(id))} · ${esc(SVC_HINT[nmOf(id)])}</dd><dt>Channel</dt><dd>${chOf(id)}</dd><dt>Model</dt><dd>${esc(svc.model)}</dd>
+        ${bankRecHTML(c)}<section class="cd-s"><h3 class="sub-h">Service details</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(c.caseId || '')}</dd><dt>Service</dt><dd>${esc(nmOf(id))} · ${esc(SVC_HINT[nmOf(id)])}</dd><dt>Channel</dt><dd>${chOf(id)}</dd><dt>Model</dt><dd>${esc(svc.model)}</dd>
           ${needsBank(id) ? `<dt>Financial institution</dt><dd>${banks.length ? banks.map(esc).join(', ') : 'Not chosen'}</dd>` : ''}
           ${isInst(id) ? `<dt>Installment plans</dt><dd>${svc.lines.filter(l => l.bank).map(l => `${esc(l.bank)}: ${esc(plansLine(l))}`).join('<br>') || 'Not chosen'}</dd>` : ''}${isCard(id) ? `<dt>Currencies and operations</dt><dd>${esc(optsSummary(id))}</dd>` : ''}${svc.notes && svc.notes.trim() ? `<dt>Notes</dt><dd>${esc(svc.notes)}</dd>` : ''}
           ${isApprover() && waitHours(id) != null ? `<dt>Waiting time</dt><dd>${fmtWait(waitHours(id))} in ${esc((uwStatus(st, c) || {}).text || st)}${isLate(id) ? ' · <b class="late-t">Late</b>' : ''}</dd>` : ''}<dt>Submitted</dt><dd>${esc(S.submittedAt)} by ${esc(S.submittedBy || 'Aya Muhammed')}</dd><dt>Application</dt><dd>${appLink()}</dd>${S.submitComment ? `<dt>Submit comment</dt><dd>${esc(S.submitComment)}</dd>` : ''}
@@ -1412,7 +1450,8 @@ ${docNo(n)}
     S.websites = P.websites.length ? P.websites.slice() : ['']; S.storeImage = P.storeImage; S.payouts = P.payouts.map(p => Object.assign({}, p)); S.primary = P.primary; S.nextPayout = Math.max(S.nextPayout, P.nextPayout);
     if (P.legal) { S.legal = Object.assign({}, LG(), P.legal); S.legalSrc = {}; }
   }
-  const isUW = () => ME.key === 'uw';
+  // Operations works the case drawer the way Underwriting does; the Cases module offers it only Configurations done.
+  const isUW = () => ME.key === 'uw' || ME.key === 'ops';
   /* Underwriting reviews and decides (status, approve, reject) but never edits the application's data or its active services. */
   const canEditApp = () => !isUW() && !hostRO;
   function kycApprove(k) { if (!k.isNew && k.proposed) applyKyc(k); k.status = 'Approved'; k.decision = { by: ME.name, at: nowStr() }; k.since = new Date(CLOCK).toISOString(); log('approved the KYC update', 'check', 'The changes are now on the application', k.key); if (isPayCase(k) && S.payouts.length && !PC()) { sendPayoutLink(false, 'System'); toast(`${k.caseId} approved. The payout confirmation link was sent to the merchant.`); } else toast(`${k.caseId} approved. The changes are applied.`); }
@@ -1867,12 +1906,12 @@ ${docNo(n)}
   const PEOPLE = [
     { n: 'Aya Muhammed', r: 'Salesperson', e: 'aya@kashier.io' }, { n: 'Nour Hamdy', r: 'Salesperson', e: 'nour@kashier.io' },
     { n: 'Nadia Salah', r: 'Sales Manager', e: 'nadia@kashier.io' }, { n: 'Karim Zaki', r: 'Head of Sales', e: 'karim@kashier.io' },
-    { n: 'Layla Hassan', r: 'Underwriting', e: 'layla@kashier.io' }, { n: 'Rana Adel', r: 'Underwriting Agent', e: 'rana@kashier.io' },
+    { n: 'Rana Adel', r: 'Underwriting Agent', e: 'rana@kashier.io' }, { n: 'Hany Fathy', r: 'Operations', e: 'hany@kashier.io' },
     { n: 'Omar Hassan', r: 'Underwriting Agent', e: 'omar@kashier.io' }, { n: 'Salma Nabil', r: 'Underwriting Agent', e: 'salma@kashier.io' },
     { n: 'Layla Samir', r: 'Underwriting Manager', e: 'laylas@kashier.io' }
   ];
   const GROUPS = [
-    { n: 'Underwriting team', m: ['Layla Hassan', 'Rana Adel', 'Omar Hassan', 'Salma Nabil', 'Layla Samir'] },
+    { n: 'Underwriting team', m: ['Rana Adel', 'Omar Hassan', 'Salma Nabil', 'Layla Samir'] }, { n: 'Operations team', m: ['Hany Fathy'] },
     { n: 'Sales team', m: ['Aya Muhammed', 'Nour Hamdy'] },
     { n: 'Sales managers', m: ['Nadia Salah', 'Karim Zaki'] }
   ];
@@ -2273,6 +2312,18 @@ ${docNo(n)}
       if (m === 'rejected') { t.status = 'Rejected'; t.reject = { by: 'Rana Adel', role: 'Underwriting', comment: 'The branch address is missing. Add where the terminals are delivered.', at: '09/08/2026, 11:00:00 AM' }; }
       else if (m !== 'pending' && t.status === 'Pending Review' && (qs.get('cases') || qs.get('status'))) { t.status = 'Approved'; t.decision = { by: 'Rana Adel', at: '09/08/2026, 11:00:00 AM' }; }
     });
+    if (qs.get('biz')) {
+      const biz = qs.get('biz'), mail = qs.get('email') || '', contact = (qs.get('contact') || '').replace(/^Dr\.\s*/, ''), dom = mail.split('@')[1] || '';
+      S.merchant = { name: biz, email: mail || S.merchant.email, phone: qs.get('phone') || S.merchant.phone };
+      if (qs.get('ind')) { S.industry = qs.get('ind'); S.activities = [qs.get('ind')]; }
+      if (qs.get('mid')) S.mid = qs.get('mid');
+      if (dom) S.websites = ['www.' + dom];
+      if (contact) S.legal = Object.assign({}, S.legal, { ownerName: contact });
+      S.payouts.forEach(p => { if (p.type === 'bank') p.holder = biz; });
+      S.log.forEach(e => { if (e.text) e.text = e.text.split('Delta Pharma Group').join(biz); });
+    }
+    // The Underwriting role is the person signed in to the Cases module, so both pages log the same name.
+    if (window.Cases && Cases.uwSelf) { const u = Cases.uwSelf(); if (!u.ops) Object.assign(ROLES.uw, { name: u.name, init: u.initials, email: u.name.split(' ')[0].toLowerCase() + '@kashier.io' }); }
     if (qs.get('as') && ROLES[qs.get('as')]) { S.viewAs = qs.get('as'); ME = ROLES[S.viewAs]; const v = document.getElementById('viewAs'); if (v) v.value = S.viewAs; }
   }
   function mount(variant, variants) {

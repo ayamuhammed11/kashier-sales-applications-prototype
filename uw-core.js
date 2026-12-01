@@ -59,7 +59,8 @@ window.UW = (function () {
     return set; };
   const chip = st => { const m = STATUS[st] || { tone: 'neutral', label: st }; return '<span class="chip ' + m.tone + '">' + esc(m.label) + '</span>'; };
   const chOf = id => id.split(' ')[0], nmOf = id => id.slice(id.indexOf(' ') + 1), label = id => nmOf(id) + ' (' + chOf(id) + ')';
-  const nowStr = () => new Date().toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  /* Actions are stamped on the prototype's day (CLOCK) at the current time of day, so new events sort after the demo ones and waiting times agree. */
+  const nowStr = () => { const n = new Date(), d = new Date(CLOCK); d.setHours(n.getHours(), n.getMinutes(), n.getSeconds()); return d.toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
   const iso = hoursAgo => new Date(CLOCK - hoursAgo * 36e5).toISOString();
 
   /* ── Demo applications ── */
@@ -71,24 +72,84 @@ window.UW = (function () {
   const j = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
   const rate = (r, f) => ({ rate: String(r), fee: String(f) });
-  const PRICE = { Card: { local: rate(1.72, 1.96), 'intl-EGP': rate(2.45, 2.94) } };
+  const PRICE = { Card: { local: rate(1.85, 2.1), 'intl-EGP': rate(2.65, 3.2) } };
+  /* Selling rates by product, as merchants are usually priced (BNPL commissions are higher than wallets and Instapay). */
+  const SELL = { Wallet: 1.5, Valu: 4.25, Souhoola: 4.5, Basata: 1.25, Instapay: 1.2, 'Bank Installments': 1.4 };
+  const up05 = x => (Math.ceil(x * 20 - 1e-9) / 20).toFixed(2).replace(/0$/, '');
+  /* Real-looking merchant profiles for the demo applications: the owner (as on the National ID), the legal entity, the address in the
+     merchant's own city, the business activity in English and Arabic, the expected ticket, and the payout account. Every number that
+     the banks check has the right shape: 14-digit National IDs (birth date and governorate code), 9-digit tax cards, CR numbers. */
+  const GOVS = { Cairo: ['01', 'CAIRO'], Alexandria: ['02', 'ALEXANDRIA'], 'Port Said': ['03', 'PORT SAID'], Suez: ['04', 'SUEZ'], Damietta: ['11', 'DOMYAT'], Dakahlia: ['12', 'MANSOURA'],
+    Gharbia: ['16', 'TANTA'], Beheira: ['18', 'DAMANHOU'], Ismailia: ['19', 'ISMAILIA'], Giza: ['21', 'GIZA'], 'Beni Suef': ['22', 'BANI SWIEF'], Fayoum: ['23', 'EL FAYOUM'], Sohag: ['26', 'SUHAG'],
+    Qena: ['27', 'QENA'], Aswan: ['28', 'ASWAN'], Luxor: ['29', 'LUXOR'], 'Red Sea': ['31', 'HURGHADA'], Matrouh: ['33', 'MARSA MATROH'], 'South Sinai': ['35', 'SHARM ELSHEKH'] };
+  // name: [owner, M/F, birth YYMMDD, legal form, street, district, governorate, activity, activity (Arabic), avg ticket EGP, payout bank, payout branch, contact phone, contact email]
+  const PROFILE = {
+    'Cairo Fresh Market': ['Youssef Adel Hamdy', 'M', '850314', 'LLC', '27 Road 9', 'Maadi', 'Cairo', 'Grocery and fresh produce retail, in store and with home delivery', 'بيع البقالة والخضروات والفاكهة بالتجزئة مع التوصيل للمنازل', 650, 'National Bank of Egypt', 'Maadi', '+20 100 482 7163', 'youssef.adel@cairofresh.com'],
+    'Giza Learning Hub': ['Omar Khalil Ibrahim', 'M', '880907', 'LLC', '18 Shehab St', 'Mohandessin', 'Giza', 'Private tutoring and test-prep courses for secondary-school students', 'دروس تقوية ودورات تحضيرية لطلاب المرحلة الثانوية', 1800, 'Banque Misr', 'Mohandessin', '+20 111 903 2456', 'omar.khalil@gizalearning.edu.eg'],
+    'Heliopolis Fitness Club': ['Salma Hany Abdelaziz', 'F', '900122', 'LLC', '41 El Merghany St', 'Heliopolis', 'Cairo', 'Gym memberships, personal training and group fitness classes', 'اشتراكات صالة الألعاب الرياضية والتدريب الشخصي والحصص الجماعية', 2400, 'CIB', 'Korba', '+20 122 718 4409', 'salma@heliofit.com'],
+    'Nasr City Bookstore': ['Mona Adel Farouk', 'F', '790618', 'Sole proprietorship', '12 Abbas El Akkad St', 'Nasr City', 'Cairo', 'Books, school supplies and stationery', 'بيع الكتب والأدوات المكتبية والمدرسية', 350, 'Banque Misr', 'New Cairo', '+20 109 552 3871', 'mona.farouk@nasrbooks.com'],
+    'Dokki Dental Clinic': ['Laila Mansour Ragab', 'F', '830225', 'Sole proprietorship', '9 Mossadak St', 'Dokki', 'Giza', 'Dental treatment, orthodontics and cosmetic dentistry', 'علاج الأسنان وتقويمها وتجميلها', 3200, 'National Bank of Egypt', 'Dokki', '+20 100 671 2240', 'dr.laila@dokkidental.com'],
+    'Zayed Real Estate': ['Yasmin Farouk Saleh', 'F', '870511', 'LLC', 'Building B2, Arkan Plaza', 'Sheikh Zayed City', 'Giza', 'Residential property brokerage and unit reservation deposits', 'الوساطة العقارية وتحصيل مقدمات حجز الوحدات السكنية', 45000, 'QNB Alahli', 'Sheikh Zayed', '+20 111 284 6650', 'yasmin.farouk@zayedre.com'],
+    'Garden City Florist': ['Heba Said Morsy', 'F', '911103', 'Sole proprietorship', '6 Kasr El Ainy St', 'Garden City', 'Cairo', 'Fresh flower arrangements and gifts with same-day delivery', 'تنسيق الزهور الطبيعية والهدايا مع التوصيل في نفس اليوم', 900, 'National Bank of Egypt', 'Garden City', '+20 100 937 1528', 'heba@gcflorist.com'],
+    'Ismailia Kids Academy': ['Rasha Wael Hassan', 'F', '840730', 'LLC', '23 Mohamed Ali St', 'El Sheikh Zayed District', 'Ismailia', 'Private nursery and primary school fees', 'مصروفات حضانة ومدرسة خاصة للمرحلة الابتدائية', 12000, 'National Bank of Egypt', 'Ismailia', '+20 122 640 3317', 'rasha.wael@ismailiakids.edu.eg'],
+    'Matrouh Beach Resort': ['Khaled Reda Abdelmoneim', 'M', '760809', 'Joint stock company', 'Km 7, Alexandria–Matrouh Road', 'Agiba', 'Matrouh', 'Beach resort rooms, chalets and summer packages', 'حجز الغرف والشاليهات والباقات الصيفية بالقرية السياحية', 8500, 'National Bank of Egypt', 'Marsa Matrouh', '+20 100 215 8864', 'reservations@matrouhresort.com'],
+    'Aswan Spice Bazaar': ['Nadia Hamed Abdallah', 'F', '810416', 'Sole proprietorship', 'Shop 14, El Souq St', 'Aswan City', 'Aswan', 'Spices, herbs and Nubian handicrafts for visitors', 'بيع التوابل والأعشاب والمشغولات النوبية للزائرين', 400, 'Banque Misr', 'Aswan', '+20 111 376 5092', 'nadia@aswanspice.com'],
+    'Luxor Heritage Tours': ['Mostafa Ali Hegazy', 'M', '860201', 'LLC', '35 Khaled Ibn El Walid St', 'East Bank', 'Luxor', 'Guided Nile valley tours, hot-air balloon and felucca trips', 'تنظيم الرحلات السياحية بالأقصر ورحلات البالون والفلوكة', 4200, 'Banque Misr', 'Luxor', '+20 100 813 6625', 'mostafa@luxortours.com'],
+    'Maadi Home Decor': ['Rania Fouad Zaki', 'F', '890927', 'LLC', '15 Road 233, Degla', 'Maadi', 'Cairo', 'Furniture, home accessories and lighting', 'بيع الأثاث والإكسسوارات المنزلية ووحدات الإضاءة', 5500, 'National Bank of Egypt', 'Maadi', '+20 122 459 0731', 'rania@maadidecor.com'],
+    'Nile Delta Pharmacy': ['Ahmed Fathy Shalaby', 'M', '820712', 'Sole proprietorship', '22 Abdel Salam El Shazly St', 'Damanhour', 'Beheira', 'Community pharmacy: prescriptions, cosmetics and baby care', 'صيدلية: صرف الأدوية ومستحضرات التجميل ومستلزمات الأطفال', 420, 'National Bank of Egypt', 'Damanhour', '+20 100 728 9346', 'dr.ahmed@niledeltapharmacy.com'],
+    'Tanta Sports Club': ['Karim Soliman Nasr', 'M', '780305', 'LLC', '3 El Bahr St', 'Tanta', 'Gharbia', 'Sports club memberships, academies and court bookings', 'عضويات النادي الرياضي والأكاديميات وحجز الملاعب', 1500, 'CIB', 'Tanta', '+20 111 640 2785', 'karim.soliman@tantasports.com'],
+    'Beni Suef Bakery': ['Sara Abdelrahman Taha', 'F', '920818', 'Sole proprietorship', '10 Saad Zaghloul St', 'Beni Suef City', 'Beni Suef', 'Bakery and oriental sweets with local delivery', 'مخبز وحلويات شرقية مع التوصيل المحلي', 220, 'Banque Misr', 'Beni Suef', '+20 122 301 7458', 'sara@benisuefbakery.com'],
+    'Alexandria Seafood House': ['Mahmoud El Sayed Abouzeid', 'M', '800420', 'LLC', '402 El Geish Rd', 'Stanley', 'Alexandria', 'Seafood restaurant, dine-in and delivery', 'مطعم مأكولات بحرية للتناول في المطعم والتوصيل', 950, 'QNB Alahli', 'Alexandria, Smouha', '+20 100 594 1183', 'mahmoud@alexseafood.com'],
+    'Sharm Diving Center': ['Hana Mostafa Kamal', 'F', '870102', 'LLC', 'Naama Bay Promenade', 'Naama Bay', 'South Sinai', 'Scuba diving courses, boat trips and equipment rental', 'دورات الغوص والرحلات البحرية وتأجير المعدات', 3800, 'Banque Misr', 'Sharm El Sheikh', '+20 111 803 6694', 'hana@sharmdiving.com'],
+    'Port Said Electronics': ['Tarek Ibrahim Saad', 'M', '830930', 'LLC', '45 El Gomhoreya St', 'El Sharq', 'Port Said', 'Mobile phones, laptops and home appliances', 'بيع الهواتف المحمولة والحاسبات والأجهزة المنزلية', 7800, 'Banque Misr', 'Port Said', '+20 122 917 4036', 'tarek@pselectronics.com'],
+    'Mansoura Medical Supplies': ['Dina Hassan El Shafei', 'F', '850523', 'LLC', '14 El Gomhoreya St', 'Mansoura', 'Dakahlia', 'Medical devices and hospital supplies for clinics', 'توريد الأجهزة والمستلزمات الطبية للعيادات والمستشفيات', 6500, 'National Bank of Egypt', 'Mansoura', '+20 100 362 8817', 'dina@mansouramed.com'],
+    'Fayoum Organic Farms': ['Ali Abdelaziz Gad', 'M', '770611', 'LLC', 'Tunis Village Road', 'Youssef El Seddik', 'Fayoum', 'Organic vegetables, dates and olive oil boxes', 'صناديق الخضروات العضوية والتمور وزيت الزيتون', 750, 'CIB', 'Fayoum', '+20 111 452 9930', 'ali@fayoumorganic.com'],
+    'Hurghada Water Sports': ['Nada Kamel Youssef', 'F', '930304', 'LLC', 'Sheraton Road, Marina Boulevard', 'El Saqala', 'Red Sea', 'Kite-surfing lessons, snorkeling and boat trips', 'دروس الكايت سيرف والغطس السطحي والرحلات البحرية', 2600, 'Banque Misr', 'Hurghada', '+20 122 885 1267', 'nada@hurghadawater.com'],
+    'Suez Auto Parts': ['Sameh Gaber Ouda', 'M', '810127', 'Sole proprietorship', '19 El Geish St', 'Arbaeen', 'Suez', 'Car spare parts, batteries and tyres', 'بيع قطع غيار السيارات والبطاريات والإطارات', 1900, 'National Bank of Egypt', 'Suez', '+20 100 147 6523', 'sameh@suezauto.com'],
+    'Qena Textile Trading': ['Hoda Mahmoud Abdelrehim', 'F', '790914', 'LLC', 'El Mahatta Square', 'Qena City', 'Qena', 'Wholesale fabrics and ready-made garments', 'تجارة الأقمشة والملابس الجاهزة بالجملة', 850, 'Banque Misr', 'Qena', '+20 111 726 3048', 'hoda@qenatextile.com'],
+    'Damietta Furniture Mall': ['Amr Shalaby Hamouda', 'M', '840206', 'LLC', 'Corniche El Nil', 'New Damietta', 'Damietta', 'Handmade wooden furniture showroom', 'معرض أثاث خشبي يدوي الصنع', 28000, 'National Bank of Egypt', 'Damietta', '+20 122 563 9184', 'amr@damiettafurniture.com'],
+    'Sohag Language School': ['Mervat Abdel Hamid Sayed', 'F', '760423', 'LLC', 'El Gomhoreya St', 'Sohag City', 'Sohag', 'Private language school tuition and bus fees', 'مصروفات مدرسة لغات خاصة ورسوم الأتوبيس', 18000, 'CIB', 'Sohag', '+20 100 691 2754', 'mervat@sohagschool.edu.eg']
+  };
+  const CHECKS_DEMO = { Online: ['Merchant set up on the Kashier gateway with the bank MID and TID', 'Rates and fees entered as approved', 'Test transaction passed', 'Merchant told the service is live'],
+    POS: ['Merchant set up with the bank MID', 'Terminals configured with the TIDs', 'Rates and fees entered as approved', 'Test transaction passed on a terminal', 'Merchant told the service is live'] };
+  const hashOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const digits = (seed, len) => { let out = '', x = hashOf(seed); while (out.length < len) { x = Math.imul(x ^ (x >>> 15), 2246822507) >>> 0; out += String(x % 10); } return out; };
+  /* A 14-digit Egyptian National ID: century (2 = 1900s), birth date, governorate code, a 4-digit sequence (odd last digit for men, even for women), check digit. */
+  function nationalId(p) {
+    const seq = digits(p[0], 3) + (p[1] === 'M' ? '13579' : '02468')[hashOf(p[0]) % 5];
+    const body = '2' + p[2] + GOVS[p[6]][0] + seq, w = [2, 7, 6, 5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+    const s = body.split('').reduce((m, d, i) => m + d * w[i], 0), c = (11 - s % 11) % 10;
+    return body + c;
+  }
+  const profileOf = name => { const p = PROFILE[name]; if (!p) return null;
+    const [owner, g, birth, form, street, district, gov, act, actAr, ticket, bank, branch, phone, email] = p;
+    return { owner, g, birth, form, street, district, gov, act, actAr, ticket, bank, branch, phone, email, nid: nationalId(p), city: GOVS[gov][1],
+      legalName: name + (form === 'LLC' ? ' LLC' : form === 'Joint stock company' ? ' S.A.E.' : ''), taxNo: digits(name + 'tax', 9).replace(/^0/, '5'),
+      crNo: String(100000 + hashOf(name + 'cr') % 89999), acct: (bank === 'Banque Misr' ? '4' + digits(name + 'acct', 15) : bank === 'CIB' ? '1000' + digits(name + 'acct', 8) : bank === 'QNB Alahli' ? '2030' + digits(name + 'acct', 10) : '10' + digits(name + 'acct', 11)) };
+  };
+
   function demoApp(n, m) {
+    const pr = profileOf(m.name) || {}, slug = m.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const maxH = Math.max(24, ...(m.svc || []).map(x => x.h || 0), ...(m.upd || []).map(x => x.h || 0), ...(m.kyc || []).map(x => x.h || 0));
+    const subD = new Date(CLOCK - (maxH + 30 + (n % 6) * 26) * 36e5), subAt = subD.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const stamp = (d, h, m) => { const x = new Date(d); x.setHours(h, m, 0); return x.toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
     const app = {
-      appId: 'APP-2408' + (1400 + n), mid: m.mid || midFor(m.name, n), merchant: { name: m.name, email: m.email, phone: m.phone }, entity: m.entity || 'Registered Business', industry: m.industry, owner: '',
-      submittedBy: m.by, submittedAt: m.at, svc: {}, order: [], cases: {}, docs: {}, websites: m.web ? [].concat(m.web) : [''], storeImage: m.store || '', reqContracts: {},
-      payouts: [{ id: 1, type: 'bank', name: '', bank: m.bank || 'National Bank of Egypt', branch: 'Main Branch', holder: m.name, acct: '10' + (20000000000 + n * 3917) }], primary: 1, nextPayout: 2,
+      appId: 'APP-2408' + (1400 + n), mid: m.mid || midFor(m.name, n), merchant: { name: m.name, email: pr.email || m.email, phone: pr.phone || m.phone }, entity: m.entity || 'Registered Business', industry: m.industry, activities: [m.industry], owner: '', zoho: 'ZOHO-' + (31000 + hashOf(m.name) % 8999),
+      submittedBy: m.by, submittedAt: subAt, svc: {}, order: [], cases: {}, docs: {}, websites: m.web ? [].concat(m.web) : [''], storeImage: m.store || '', reqContracts: {},
+      payouts: [{ id: 1, type: 'bank', name: '', bank: pr.bank || 'National Bank of Egypt', branch: pr.branch || 'Main Branch', holder: pr.legalName || m.name, acct: pr.acct || '10' + (20000000000 + n * 3917) }], primary: 1, nextPayout: 2,
       kyc: [], updates: [], terms: [], log: [], nextCase: 1, _src: 'demo'
     };
-    app.docs['National ID'] = { 'Front side': 'national-id-front.jpg', 'Back side': 'national-id-back.jpg' };
-    app.docs['Commercial Registration (CR)'] = { File: 'cr-' + n + '.pdf' };
-    app.docs['Bank Account Letter / IBAN proof'] = { File: 'iban-proof-' + n + '.pdf' };
-    app.docs['Tax Identification Card'] = { File: 'tax-card-' + n + '.pdf' };
-    (m.docs || []).forEach(d => { app.docs[d] = { File: d.toLowerCase().replace(/[^a-z]+/g, '-') + '-' + n + '.pdf' }; });
+    const who = (pr.owner || 'owner').toLowerCase().split(' ').slice(0, 2).join('-');
+    app.docs['National ID'] = { 'Front side': 'national-id-' + who + '-front.jpg', 'Back side': 'national-id-' + who + '-back.jpg' };
+    app.docs['Commercial Registration (CR)'] = { File: 'commercial-register-' + slug + '-2026.pdf' };
+    app.docs['Bank Account Letter / IBAN proof'] = { File: (pr.bank || 'bank').toLowerCase().replace(/[^a-z]+/g, '-') + '-account-letter-' + slug + '.pdf' };
+    app.docs['Tax Identification Card'] = { File: 'tax-card-' + slug + '.pdf' };
+    (m.docs || []).forEach(d => { app.docs[d] = { File: d.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '') + '-' + slug + '.pdf' }; });
     let c = 100 + n * 10;
     (m.svc || []).forEach(sv => {
       const id = sv.id, nm = nmOf(id);
       app.order.push(id);
-      app.svc[id] = { model: sv.model, currencies: ['EGP'], ops: sv.ops || [], notes: sv.notes || '', lines: [{ bank: sv.bank || '', rates: sv.rates || PRICE[nm] || { selling: rate(sv.sell || 1.1, 1.5) }, custom: !!sv.custom }] };
+      app.svc[id] = { model: sv.model, currencies: ['EGP'], ops: sv.ops || [], notes: sv.notes || '', lines: [{ bank: sv.bank || '', rates: sv.rates || PRICE[nm] || { selling: rate(sv.sell || SELL[nm] || 1.25, 1.5) }, custom: !!sv.custom }] };
       if (sv.req) { app.svc[id].rateMode = 'request'; app.svc[id].req = sv.req; }
       if (nm === 'Bank Installments') app.svc[id].lines[0].plans = sv.plans || [3, 6, 12];
       // One rate for every rate type of the service, as the application records them (local and international, or each card scheme).
@@ -97,7 +158,7 @@ window.UW = (function () {
         // Borrows the open application's service slot to read the rate types, then puts it back: the open application must not change.
         const had = SA.S.svc && Object.prototype.hasOwnProperty.call(SA.S.svc, id), prev = had ? SA.S.svc[id] : undefined;
         try { SA.S.svc = SA.S.svc || {}; SA.S.svc[id] = app.svc[id]; const ln = app.svc[id].lines[0]; ln.rates = {};
-          SA.tiersFor(id, ln).forEach(t => { ln.rates[t.key] = rate(SA.isCard(id) ? t.std : (sv.sell || t.std), t.fee); }); } catch (e) { /* keep the simple rates */ }
+          SA.tiersFor(id, ln).forEach(t => { ln.rates[t.key] = SA.isCard(id) ? rate(up05(t.std * (sv.model === 'PSP' ? 1.16 : 1.06)), up05(t.fee * 1.06)) : rate(sv.sell || SELL[nm] || t.std, t.fee); }); } catch (e) { /* keep the simple rates */ }
         finally { if (had) SA.S.svc[id] = prev; else delete SA.S.svc[id]; }
       }
       if (chOf(id) === 'POS') app.terminals = app.terminals || '2';
@@ -107,8 +168,25 @@ window.UW = (function () {
       if (sv.stage) app.cases[id].stage = sv.stage;
       if (sv.st === 'Live') app.cases[id].liveSince = '12 Oct 2026';
       if (sv.contract !== false && sv.model === 'PF') app.reqContracts[nm + ' - PF Contract'] = nm.toLowerCase().replace(/\s+/g, '-') + '-pf-contract-signed.pdf';
-      app.log.unshift({ t: '10/0' + (1 + (n % 8)) + '/2026, 10:00:00 AM', who: 'System', text: 'moved the ' + label(id) + ' case to Underwriting Review', ic: 'check', id: id });
-      app.log.unshift({ t: '09/3' + (n % 2) + '/2026, 05:20:01 PM', who: m.by, text: 'submitted the ' + label(id) + ' case', ic: 'send', detail: app.cases[id].caseId + ' · Underwriting Review', id: id });
+      app.log.unshift({ t: stamp(subD, 17, 20), who: m.by, text: 'submitted the ' + label(id) + ' case', ic: 'send', detail: app.cases[id].caseId + ' · Underwriting Review', id: id });
+      app.log.unshift({ t: stamp(subD, 17, 21), who: 'System', text: 'moved the ' + label(id) + ' case to Underwriting Review', ic: 'check', id: id });
+      /* The steps a case went through before its current status, each in the activity log, the last one when it entered that status. */
+      const PATH = { 'UW Approved': ['UW Approved'], 'Sent to Bank': ['UW Approved', 'Sent to Bank'], 'Pending Onboarding Configurations': ['UW Approved', 'Sent to Bank', 'Pending Onboarding Configurations'],
+        Active: ['UW Approved', 'Sent to Bank', 'Pending Onboarding Configurations', 'Active'], 'Rejected by Bank': ['UW Approved', 'Sent to Bank', 'Rejected by Bank'], 'Pending Sales Action': ['Pending Sales Action'] };
+      const steps = PATH[ustatus(sv.st, app.cases[id])] || [], endT = CLOCK - (sv.h || 20) * 36e5, startT = subD.getTime() + 20 * 36e5;
+      // The bank the case went to; a service with no bank (Basata, for example) goes to its own provider.
+      const bk = ((app.svc[id].lines || []).map(l => l.bank).filter(Boolean)[0]) || nmOf(id), pfx = { 'National Bank of Egypt': 'NBE', 'Banque Misr': 'BM', 'Bank Misr': 'BM', CIB: 'CIB', 'QNB Alahli': 'QNB' }[bk] || bk.slice(0, 3).toUpperCase(), seed = app.cases[id].caseId;
+      const fmt = t => t.toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      steps.forEach((x, k) => { const t = new Date(steps.length === 1 ? endT : startT + (endT - startT) * (k / (steps.length - 1))), ts = fmt(t), cs = app.cases[id];
+        let who = 'Rana Adel', text = 'moved the ' + label(id) + ' case to ' + x, detail = x === 'Pending Sales Action' || x === 'Rejected by Bank' ? (sv.why || '') : '';
+        if (x === 'Sent to Bank') { cs.bankSent = { by: who, at: ts, date: t.toISOString().slice(0, 10), ref: pfx + '-REQ-2026-' + digits(seed + 's', 5), note: '' };
+          text = 'sent the ' + label(id) + ' case to ' + bk; detail = 'Reference ' + cs.bankSent.ref; }
+        if (x === 'Pending Onboarding Configurations' && steps.indexOf('Sent to Bank') > -1) { const tids = chOf(id) === 'POS' ? [1, 2].map(i => digits(seed + 't' + i, 8)).join(', ') : digits(seed + 't', 8);
+          cs.bankAnswer = { decision: 'Approved', bank: bk, by: who, at: ts, ref: pfx + '-APR-2026-' + digits(seed + 'a', 5), mid: digits(seed + 'm', 9), tid: tids, note: '' };
+          text = 'recorded that ' + bk + ' approved the ' + label(id) + ' case'; detail = 'Approval ' + cs.bankAnswer.ref + ' · MID ' + cs.bankAnswer.mid + ' · TID ' + tids; }
+        if (x === 'Active') { who = 'Hany Fathy'; cs.config = { by: who, at: ts, checks: chOf(id) === 'POS' ? CHECKS_DEMO.POS : CHECKS_DEMO.Online, note: '' };
+          text = 'marked the configurations done for the ' + label(id) + ' case. The service is Active'; detail = cs.config.checks.join(' · '); }
+        app.log.unshift({ t: ts, who: who, text: text, ic: x === 'Pending Sales Action' || x === 'Rejected by Bank' ? 'xcircle' : x === 'Sent to Bank' ? 'send' : 'check', detail: detail, id: id }); });
     });
     /* A new wallet priced below the published rate: the service case itself waits for the Sales Manager or Head of Sales. */
     app.decisions = {}; app.just = {}; app.justMeta = {};
@@ -116,7 +194,7 @@ window.UW = (function () {
       const id = r.svc, sv = app.svc[id]; if (!sv) return;
       const ln = sv.lines[0]; ln.rates = { selling: rate(r.sell, 1.5) }; ln.custom = true;
       const k = id + '::' + ln.bank + '::selling', who = APPROVER[r.tier], at = '10/19/2026, 10:00:00 AM';
-      app.just[k] = r.just || 'High expected volume. The merchant has a lower offer from a competitor.';
+      app.just[k] = r.just || 'Expected wallet volume of about 900K EGP a month; the merchant has a written offer from another PSP at a lower rate.';
       app.justMeta[k] = { by: m.by, at: '10/19/2026, 09:45:00 AM' };
       if (r.st === 'Waiting Rate Approval') {
         Object.assign(app.cases[id], { status: 'Waiting Rate Approval', since: iso(r.h || 20), approvers: [r.tier] });
@@ -132,7 +210,7 @@ window.UW = (function () {
         : p.type === 'ops' ? { label: 'Advanced operations', from: (sv.ops || []).length ? sv.ops.join(', ') : 'None', to: p.ops.length ? p.ops.join(', ') : 'None' }
         : p.type === 'notes' ? { label: 'Notes', from: sv.notes || 'None', to: p.notes } : { label: 'Currencies', from: (sv.currencies || []).join(', '), to: p.list.join(', ') });
       const ro = u.ch.every(p => p.type === 'rate'), st = ro && u.st === 'Underwriting Review' ? 'Waiting Rate Approval' : u.st;
-      app.updates.push({ n: i + 1, key: key, caseId: 'CASE-' + (++c), status: st, approvers: ro ? (u.approvers || ['Sales Manager']) : [], decisions: {}, comment: u.comment || (ro ? 'The merchant doubled its monthly volume, and a competitor offered a lower rate.' : ''), commentBy: m.by, commentAt: '10/19/2026, 09:50:00 AM', service: u.svc, patches: u.ch, changes: changes, by: m.by, role: 'Salesperson', at: '10/19/2026, 10:00:00 AM', since: iso(u.h || 20),
+      app.updates.push({ n: i + 1, key: key, caseId: 'CASE-' + (++c), status: st, approvers: ro ? (u.approvers || ['Sales Manager']) : [], decisions: {}, comment: u.comment || (ro ? 'Monthly card volume grew from 1.2M to 2.6M EGP since go-live; the merchant asked for a volume-based rate.' : ''), commentBy: m.by, commentAt: '10/19/2026, 09:50:00 AM', service: u.svc, patches: u.ch, changes: changes, by: m.by, role: 'Salesperson', at: '10/19/2026, 10:00:00 AM', since: iso(u.h || 20),
         reject: u.st === 'Rejected' ? { source: 'uw', by: 'Underwriting team', role: 'Underwriting', comment: u.why, at: '10/20/2026, 11:30:00 AM' } : undefined, decision: u.st === 'Approved' ? { by: 'Rana Adel', at: '10/20/2026, 09:10:00 AM' } : undefined });
       app.log.unshift({ t: '10/19/2026, 10:00:00 AM', who: m.by, text: 'requested an update of the ' + label(u.svc) + ' service', ic: 'send', detail: changes.map(x => x.label + ': ' + (x.from == null || x.from === '' ? 'Not set' : x.from) + ' → ' + (x.to == null || x.to === '' ? 'Not set' : x.to)).join('; '), id: key });
     });
@@ -161,11 +239,17 @@ window.UW = (function () {
   function fillDemo(app, m, level) {
     if (!level) return;
     const n = parseInt(app.appId.slice(-2), 10), pad = (x, len) => String(x).padStart(len, '0');
-    app.legal = { legalName: m.name + ' Co.', taxNo: '2' + pad(n * 7919, 8), ownerName: ['Youssef Adel', 'Omar Khalil', 'Salma Hany', 'Mona Adel', 'Laila Mansour', 'Yasmin Farouk'][n % 6] };
-    if (level === 'full') Object.assign(app.legal, { activityAr: '\u062a\u062c\u0627\u0631\u0629 \u0627\u0644\u062a\u062c\u0632\u0626\u0629 \u0648\u0627\u0644\u0645\u0633\u062a\u0644\u0632\u0645\u0627\u062a', legalForm: 'LLC', crNo: '10' + pad(n * 104729, 7), ownerIdType: 'National ID', ownerIdNo: '290' + pad(n * 9973, 11), ownerNat: 'Egyptian', activity: m.industry + ' merchant, sells to retail customers', addr1: n + ' Main Street', gov: 'Cairo', city: 'CAIRO', country: 'Egypt' });
+    const pr = profileOf(m.name);
+    if (pr) {
+      app.legal = { legalName: pr.legalName, taxNo: pr.taxNo, ownerName: pr.owner };
+      if (level === 'full') Object.assign(app.legal, { activityAr: pr.actAr, legalForm: pr.form, crNo: pr.crNo, ownerIdType: 'National ID', ownerIdNo: pr.nid, ownerNat: 'Egyptian', activity: pr.act, addr1: pr.street + ', ' + pr.district, gov: pr.gov, city: pr.city, country: 'Egypt' });
+    } else {
+      app.legal = { legalName: m.name + ' LLC', taxNo: '5' + pad(n * 7919, 8), ownerName: 'Not on file' };
+      if (level === 'full') Object.assign(app.legal, { legalForm: 'LLC', crNo: String(100000 + n * 3313), ownerIdType: 'National ID', ownerIdNo: '2' + pad(n * 9973, 13), ownerNat: 'Egyptian', activity: m.industry, addr1: 'Cairo', gov: 'Cairo', city: 'CAIRO', country: 'Egypt' });
+    }
     if (level !== 'full') return;
     app.order.forEach(id => {
-      const cs = app.cases[id], b = cs.bank = { avgTicket: '1500', intModel: 'Merchant website', intType: '3P', signatory: app.legal.ownerName, bmCity: 'CAIRO', bmDiscountCode: 'M17', posTid: 'KA00' + pad(n * 211, 4), ownerTitle: 'MR', nbeBranch: 'Zamalek', outlet: m.name + ' main outlet', outletCity: 'Cairo', outletAddr: app.legal.addr1 + ', Cairo', delName: app.legal.ownerName, delIdNo: app.legal.ownerIdNo, delNat: 'Egyptian' };
+      const cs = app.cases[id], b = cs.bank = { avgTicket: String(pr ? pr.ticket : 1500), intModel: 'Merchant website', intType: '3P', signatory: app.legal.ownerName, bmCity: pr ? pr.city : 'CAIRO', bmDiscountCode: 'M17', posTid: 'KA00' + pad(n * 211, 4), ownerTitle: pr && pr.g === 'F' ? 'MRS' : 'MR', nbeBranch: pr ? pr.district : 'Zamalek', outlet: m.name + (pr ? ' – ' + pr.district : ' main outlet'), outletCity: pr ? pr.gov : 'Cairo', outletAddr: app.legal.addr1 + ', ' + (pr ? pr.gov : 'Cairo'), delName: app.legal.ownerName, delIdNo: app.legal.ownerIdNo, delNat: 'Egyptian' };
       if (cs.prepDemo === 'ready') { cs.bankPrepared = { by: 'Rana Adel', at: '11/11/2026, 10:00:00 AM', bank: 'Bank Misr' }; }
       if (cs.prepDemo && cs.prepDemo !== 'ready') {
         const who = 'Rana Adel', at = '11/10/2026, 10:00:00 AM';
@@ -181,69 +265,69 @@ window.UW = (function () {
   const pay = p => (p.name ? p.name + ': ' : '') + 'Bank account · ' + p.bank + ' · ' + p.branch + ' · ' + p.holder + ' · ' + p.acct;
   const DOCS_ON = ['Brand Authorization Letter'], DOCS_POS = ['Store Lease / Location Proof'], DOCS_BM = ['BM PSP Agreement Annex'];
   const DEMO = [
-    { name: 'Cairo Fresh Market', rate: [{ svc: 'Online Wallet', st: 'Approved', tier: 'Sales Manager', sell: 0.9 }], industry: 'Retail & E-commerce', email: 'youssef@cairofresh.com', phone: '+20 100 123 4567', by: 'Mostafa Khaled', at: '28 Sept 2026', web: ['www.cairofresh.com', 'instagram.com/cairofresh', 'facebook.com/cairofreshmarket'], store: 'storefront-cairo.jpg', docs: DOCS_ON.concat(DOCS_POS),
+    { name: 'Cairo Fresh Market', rate: [{ svc: 'Online Wallet', st: 'Approved', tier: 'Sales Manager', sell: 0.9, just: 'Weekly grocery baskets paid by wallet: about 4,000 orders a month. Fawry offers them 0.9%.' }], industry: 'Retail & E-commerce', email: 'youssef@cairofresh.com', phone: '+20 100 123 4567', by: 'Mostafa Khaled', at: '28 Sept 2026', web: ['www.cairofresh.com', 'instagram.com/cairofresh', 'facebook.com/cairofreshmarket'], store: 'storefront-cairo.jpg', docs: DOCS_ON.concat(DOCS_POS),
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 30, ops: ['Recurring'], notes: 'Subscription billing for monthly produce boxes.' }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 100, sell: 0.9 }, { id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Bank Submission', h: 40 }] },
     { name: 'Giza Learning Hub', industry: 'Education', email: 'omar@gizalearning.edu', phone: '+20 111 765 4321', by: 'Nour Hamdy', at: '30 Sept 2026', web: 'www.gizalearning.edu', docs: [],
-      svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 12 }, { id: 'Online Valu', model: 'PF', st: 'Underwriting Review', h: 52, sell: 2.2 }] },
+      svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Bank Submission', h: 40 }, { id: 'Online Valu', model: 'PF', st: 'Underwriting Review', h: 52 }] },
     { name: 'Heliopolis Fitness Club', industry: 'Entertainment & Media', email: 'salma@heliofit.com', phone: '+20 122 300 1100', by: 'Aya Muhammed', at: '02 Oct 2026', web: 'www.heliofit.com', store: 'heliofit-front.jpg', docs: DOCS_POS.concat(DOCS_ON),
-      svc: [{ id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 60 }, { id: 'POS Wallet', model: 'PF', st: 'Underwriting Review', h: 26, sell: 1.0 }, { id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Bank Submission', h: 150, stage: 'bankOk' }] },
+      svc: [{ id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 60 }, { id: 'POS Wallet', model: 'PF', st: 'Underwriting Review', h: 26 }, { id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Bank Submission', h: 150, stage: 'bankOk' }] },
     { name: 'Nasr City Bookstore', industry: 'Education', email: 'mona@nasrbooks.com', phone: '+20 109 888 2200', by: 'Karim Zaki', at: '25 Sept 2026', web: 'www.nasrbooks.com', docs: DOCS_ON,
-      svc: [{ id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Rejected', h: 70, why: 'Tax Identification Card is expired. Upload a valid copy.' }] },
+      svc: [{ id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Rejected', h: 70, why: 'The tax card on file expired on 30 Jun 2026. Upload the renewed card from the Tax Authority portal.' }] },
     { name: 'Dokki Dental Clinic', industry: 'Healthcare / Pharmacy', email: 'laila@dokkidental.com', phone: '+20 100 450 7788', by: 'Aya Muhammed', at: '10 Sept 2026', web: 'www.dokkidental.com', docs: DOCS_ON.concat(DOCS_BM),
-      upd: [{ svc: 'Online Card', st: 'Underwriting Review', h: 22, ch: [{ type: 'rate', li: 0, key: 'local', rate: '1.65', fee: '1.90' }, { type: 'ops', ops: ['Recurring'] }] }, { svc: 'Online Card', st: 'Approved', h: 120, ch: [{ type: 'notes', notes: 'Lower rates agreed for the pharmacy chain.' }] }],
+      upd: [{ svc: 'Online Card', st: 'Underwriting Review', h: 22, comment: 'The clinic is adding monthly orthodontic installment plans; recurring billing needs the lower local rate to stay viable.', ch: [{ type: 'rate', li: 0, key: 'local', rate: '1.65', fee: '1.90' }, { type: 'ops', ops: ['Recurring'] }] }, { svc: 'Online Card', st: 'Approved', h: 120, ch: [{ type: 'notes', notes: 'Lower rates agreed for the pharmacy chain.' }] }],
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Live', h: 300 }, { id: 'Online Bank Installments', model: 'PSP', bank: 'Bank Misr', st: 'Bank Submission', h: 80, stage: 'config', rates: { selling: rate(1.4, 1.5) } }] },
     { name: 'Zayed Real Estate', industry: 'Real Estate', email: 'yasmin@zayedre.com', phone: '+20 111 909 3030', by: 'Mostafa Khaled', at: '15 Oct 2026', web: 'www.zayedre.com', docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'CIB', st: 'Underwriting Review', h: 4 }, { id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Bank Submission', h: 40 }],
     },
-    { name: 'Garden City Florist', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Sales Manager', sell: 0.8, h: 30 }], industry: 'Retail & E-commerce', email: 'heba@gcflorist.com', phone: '+20 100 612 9090', by: 'Nour Hamdy', at: '22 Sept 2026', web: 'www.gcflorist.com', docs: DOCS_ON,
+    { name: 'Garden City Florist', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Sales Manager', sell: 0.8, h: 30, just: 'Seasonal peaks (Valentine\'s, Mother\'s Day) of 2,500 wallet orders a week; they move all wallet volume to us at 0.8%.' }], industry: 'Retail & E-commerce', email: 'heba@gcflorist.com', phone: '+20 100 612 9090', by: 'Nour Hamdy', at: '22 Sept 2026', web: 'www.gcflorist.com', docs: DOCS_ON,
       svc: [{ id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 140, sell: 0.8 }, { id: 'Online Instapay', model: 'PF', st: 'Underwriting Review', h: 33, sell: 0.5, contract: false }, { id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Rejected', from: 'bank', h: 200, why: 'NBE asked for a recent utility bill for the business address.' }, { id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Bank Submission', h: 90 }],
     },
     { name: 'Ismailia Kids Academy', industry: 'Education', email: 'rasha@ismailiakids.edu', phone: '+20 122 777 0101', by: 'Aya Muhammed', at: '05 Oct 2026', web: 'www.ismailiakids.edu', docs: DOCS_ON,
-      upd: [{ svc: 'Online Card', st: 'Underwriting Review', h: 70, ch: [{ type: 'rate', li: 0, key: 'intl-EGP', rate: '2.30', fee: '2.80' }, { type: 'notes', notes: 'Seasonal campaign for school fees in September.' }] }],
+      upd: [{ svc: 'Online Card', st: 'Underwriting Review', h: 70, comment: 'Parents abroad pay term fees with foreign cards; 35% of the September volume was international.', ch: [{ type: 'rate', li: 0, key: 'intl-EGP', rate: '2.30', fee: '2.80' }, { type: 'notes', notes: 'Term fees are collected in September and February; expect 4–5M EGP in each window.' }] }],
       svc: [{ id: 'Online Card', model: 'PF', bank: 'QNB Alahli', st: 'Live', h: 180 }, { id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Bank Submission', h: 70, prep: 'ready' }],
       kyc: [{ st: 'Approved', h: 50, changes: [{ label: 'Contact phone', from: '+20 122 777 0101', to: '+20 122 777 0202', set: P => { P.phone = '+20 122 777 0202'; } }] }] },
     { name: 'Matrouh Beach Resort', industry: 'Travel & Tourism', email: 'khaled@matrouhresort.com', phone: '+20 100 330 4455', by: 'Karim Zaki', at: '18 Sept 2026', web: 'www.matrouhresort.com', docs: DOCS_ON,
-      svc: [{ id: 'Online Souhoola', model: 'PF', st: 'Underwriting Review', h: 20, sell: 3.2 }, { id: 'Online Valu', model: 'PF', st: 'Rejected', h: 110, sell: 2.0, why: 'Commercial Registration does not list the resort as the merchant.' }] },
+      svc: [{ id: 'Online Souhoola', model: 'PF', st: 'Underwriting Review', h: 20, sell: 3.2 }, { id: 'Online Valu', model: 'PF', st: 'Rejected', h: 110, sell: 2.0, why: 'The commercial register lists "Agiba Touristic Investments" as the owner of the resort. Add the management agreement or a CR in the resort\'s name.' }] },
     { name: 'Aswan Spice Bazaar', industry: 'Food & Beverage', email: 'nadia@aswanspice.com', phone: '+20 111 556 6677', by: 'Mostafa Khaled', at: '12 Oct 2026', web: 'www.aswanspice.com', store: 'aswan-shop.jpg', docs: DOCS_POS,
-      svc: [{ id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Rejected', from: 'bank', final: true, h: 60, why: 'The business activity is outside the bank policy.' }],
+      svc: [{ id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Rejected', from: 'bank', final: true, h: 60, why: 'NBE does not onboard bazaars selling to tourists without a fixed-price policy; their risk team closed the request.' }],
       kyc: [{ st: 'Underwriting Review', h: 6, changes: [{ label: 'Contact email', from: 'nadia@aswanspice.com', to: 'accounts@aswanspice.com', set: P => { P.email = 'accounts@aswanspice.com'; } }, { label: 'Contact phone', from: '+20 111 556 6677', to: '+20 111 556 0000', set: P => { P.phone = '+20 111 556 0000'; } }] },
-        { st: 'Rejected', h: 70, why: 'Business name does not match the Commercial Registration.', changes: [{ label: 'Business name', from: 'Aswan Spice Bazaar', to: 'Aswan Spices LLC', set: P => { P.name = 'Aswan Spices LLC'; } }] }] },
+        { st: 'Rejected', h: 70, why: 'The new name "Aswan Spices LLC" is not on the commercial register yet. Send the amended CR once it is issued.', changes: [{ label: 'Business name', from: 'Aswan Spice Bazaar', to: 'Aswan Spices LLC', set: P => { P.name = 'Aswan Spices LLC'; } }] }] },
     { name: 'Luxor Heritage Tours', industry: 'Travel & Tourism', email: 'mostafa@luxortours.com', phone: '+20 100 220 1212', by: 'Nour Hamdy', at: '08 Oct 2026', docs: DOCS_ON,
-      svc: [{ id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 75 }, { id: 'Online Basata', model: 'PF', st: 'Live', h: 150, sell: 2.5 }],
-      upd: [{ svc: 'Online Basata', st: 'Underwriting Review', h: 35, ch: [{ type: 'rate', li: 0, key: 'selling', rate: '2.30', fee: '1.50' }] }] },
+      svc: [{ id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 75 }, { id: 'Online Basata', model: 'PF', st: 'Live', h: 150, sell: 1.25 }],
+      upd: [{ svc: 'Online Basata', st: 'Underwriting Review', h: 35, comment: 'Basata bookings doubled after the winter campaign (about 1,400 a month); the merchant asked for a lower selling rate.', ch: [{ type: 'rate', li: 0, key: 'selling', rate: '1.10', fee: '1.50' }] }] },
     { name: 'Maadi Home Decor', industry: 'Retail & E-commerce', email: 'rania@maadidecor.com', phone: '+20 122 404 5050', by: 'Aya Muhammed', at: '20 Oct 2026', web: 'www.maadidecor.com', store: 'maadi-store.jpg', docs: DOCS_ON.concat(DOCS_POS),
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 2 }, { id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Bank Submission', h: 20 }],
       kyc: [{ st: 'Underwriting Review', h: 1, changes: [{ label: 'Industry', from: 'Retail & E-commerce', to: 'Fashion & Beauty', set: P => { P.industry = 'Fashion & Beauty'; } }] }] },
     { name: 'Nile Delta Pharmacy', industry: 'Healthcare / Pharmacy', email: 'ahmed@niledeltapharmacy.com', phone: '+20 100 818 2020', by: 'Aya Muhammed', at: '20 Oct 2026', web: ['www.niledeltapharmacy.com', 'instagram.com/niledeltapharmacy'], docs: DOCS_ON,
       svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 3 }], kyc: [{ st: 'Underwriting Review', h: 3, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 3, isNew: true, part: 'payout' }] },
-    { name: 'Tanta Sports Club', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Head of Sales', sell: 0.6, h: 52 }], industry: 'Entertainment & Media', email: 'karim@tantasports.com', phone: '+20 111 303 4040', by: 'Mostafa Khaled', at: '20 Oct 2026', web: 'www.tantasports.com', store: 'tanta-club.jpg', docs: DOCS_POS.concat(DOCS_ON),
-      svc: [{ id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 2 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 2, sell: 1.0 }], kyc: [{ st: 'Underwriting Review', h: 2, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 2, isNew: true, part: 'payout' }] },
+    { name: 'Tanta Sports Club', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Head of Sales', sell: 0.6, h: 52, just: '6,000 members renew yearly by wallet; the club board will only sign at 0.6%, matching their current provider.' }], industry: 'Entertainment & Media', email: 'karim@tantasports.com', phone: '+20 111 303 4040', by: 'Mostafa Khaled', at: '20 Oct 2026', web: 'www.tantasports.com', store: 'tanta-club.jpg', docs: DOCS_POS.concat(DOCS_ON),
+      svc: [{ id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 2 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 2 }], kyc: [{ st: 'Underwriting Review', h: 2, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 2, isNew: true, part: 'payout' }] },
     { name: 'Beni Suef Bakery', industry: 'Food & Beverage', email: 'sara@benisuefbakery.com', phone: '+20 122 505 6060', by: 'Nour Hamdy', at: '21 Oct 2026', web: 'facebook.com/benisuefbakery', docs: DOCS_ON.concat(DOCS_BM),
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 1 }], kyc: [{ st: 'Underwriting Review', h: 1, isNew: true, part: 'kyb' }, { st: 'Underwriting Review', h: 1, isNew: true, part: 'payout' }] },
     { name: 'Alexandria Seafood House', industry: 'Food & Beverage', email: 'mahmoud@alexseafood.com', phone: '+20 100 701 1010', by: 'Aya Muhammed', at: '23 Oct 2026', web: 'www.alexseafood.com', store: 'alexandria.jpg', docs: DOCS_POS.concat(DOCS_ON),
-      svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 5 }, { id: 'POS Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 9 }] },
-    { name: 'Sharm Diving Center', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Sales Manager', sell: 0.85, h: 70 }], industry: 'Travel & Tourism', email: 'hana@sharmdiving.com', phone: '+20 111 702 2020', by: 'Nour Hamdy', at: '23 Oct 2026', web: 'www.sharmdiving.com', docs: DOCS_ON,
-      svc: [{ id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 14 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 28, sell: 1.0 }] },
+      svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 5 }, { id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Bank Submission', stage: 'uwOk', h: 9 }] },
+    { name: 'Sharm Diving Center', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Sales Manager', sell: 0.85, h: 70, just: 'Dive packages are prepaid by tourists from Cairo via wallet; 1.1M EGP a month in high season.' }], industry: 'Travel & Tourism', email: 'hana@sharmdiving.com', phone: '+20 111 702 2020', by: 'Nour Hamdy', at: '23 Oct 2026', web: 'www.sharmdiving.com', docs: DOCS_ON,
+      svc: [{ id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 14 }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 28 }] },
     { name: 'Port Said Electronics', terms: [{ st: 'Pending Review', qty: 3, h: 30, locations: ['Port Said, El Gomhoreya St. branch', 'Port Fouad, Sea Road branch'] }], industry: 'Retail & E-commerce', email: 'tarek@pselectronics.com', phone: '+20 122 703 3030', by: 'Mostafa Khaled', at: '24 Oct 2026', web: 'www.pselectronics.com', store: 'port.jpg', docs: DOCS_POS.concat(DOCS_ON).concat(DOCS_BM),
       svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Underwriting Review', h: 3 }, { id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 46 }] },
     { name: 'Mansoura Medical Supplies', industry: 'Healthcare / Pharmacy', email: 'dina@mansouramed.com', phone: '+20 100 704 4040', by: 'Karim Zaki', at: '24 Oct 2026', web: 'www.mansouramed.com', docs: DOCS_ON,
-      svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 8 }, { id: 'Online Souhoola', model: 'PF', st: 'Underwriting Review', h: 60, sell: 1.0 }] },
+      svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Bank Submission', stage: 'config', h: 30 }, { id: 'Online Souhoola', model: 'PF', st: 'Underwriting Review', h: 60 }] },
     { name: 'Fayoum Organic Farms', industry: 'Food & Beverage', email: 'ali@fayoumorganic.com', phone: '+20 111 705 5050', by: 'Aya Muhammed', at: '25 Oct 2026', web: 'instagram.com/fayoumorganic', docs: DOCS_ON,
-      svc: [{ id: 'Online Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 11 }, { id: 'Online Valu', model: 'PF', st: 'Underwriting Review', h: 72, sell: 1.0 }] },
+      svc: [{ id: 'Online Card', model: 'PF', bank: 'CIB', st: 'Bank Submission', stage: 'uwOk', h: 11 }, { id: 'Online Valu', model: 'PF', st: 'Underwriting Review', h: 72 }] },
     { name: 'Hurghada Water Sports', terms: [{ st: 'Pending Review', qty: 2, h: 60 }], industry: 'Entertainment & Media', email: 'nada@hurghadawater.com', phone: '+20 122 706 6060', by: 'Nour Hamdy', at: '25 Oct 2026', web: 'www.hurghadawater.com', store: 'hurghada.jpg', docs: DOCS_POS.concat(DOCS_ON),
-      svc: [{ id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 1 }, { id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 18 }] },
+      svc: [{ id: 'POS Card', model: 'PF', bank: 'Bank Misr', st: 'Underwriting Review', h: 1 }, { id: 'Online Card', model: 'PF', bank: 'Bank Misr', st: 'Live', h: 240 }] },
     { name: 'Suez Auto Parts', industry: 'Retail & E-commerce', email: 'sameh@suezauto.com', phone: '+20 100 707 7070', by: 'Mostafa Khaled', at: '26 Oct 2026', web: 'www.suezauto.com', docs: DOCS_ON,
-      svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 26 }, { id: 'Online Basata', model: 'PF', st: 'Underwriting Review', h: 5, sell: 1.0 }] },
-    { name: 'Qena Textile Trading', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Head of Sales', sell: 0.65, h: 6 }], industry: 'Retail & E-commerce', email: 'hoda@qenatextile.com', phone: '+20 111 708 8080', by: 'Karim Zaki', at: '26 Oct 2026', web: 'facebook.com/qenatextile', docs: DOCS_ON.concat(DOCS_BM),
-      svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Bank Submission', h: 33, req: { volume: '2500000', orders: '2950', ticket: '850', minTicket: '120', maxTicket: '6500' } }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 7, sell: 1.0 }] },
-    { name: 'Damietta Furniture Mall', terms: [{ st: 'Rejected', qty: 4, h: 20, why: 'The delivery branch is missing. Add where the terminals are delivered.' }], industry: 'Retail & E-commerce', email: 'amr@damiettafurniture.com', phone: '+20 122 709 9090', by: 'Aya Muhammed', at: '27 Oct 2026', web: 'www.damiettafurniture.com', store: 'damietta.jpg', docs: DOCS_POS.concat(DOCS_ON),
-      svc: [{ id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 4 }, { id: 'POS Wallet', model: 'PF', st: 'Underwriting Review', h: 12, sell: 1.0 }] },
+      svc: [{ id: 'Online Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 26 }, { id: 'Online Basata', model: 'PF', st: 'Rejected', h: 5, why: 'The Basata biller profile needs the merchant\'s service category and a sample invoice. Ask the merchant for both and resubmit.' }] },
+    { name: 'Qena Textile Trading', rate: [{ svc: 'Online Wallet', st: 'Waiting Rate Approval', tier: 'Head of Sales', sell: 0.65, h: 6, just: 'Wholesale buyers pay 40–60K EGP per order by wallet; a lower rate keeps them off cash on delivery.' }], industry: 'Retail & E-commerce', email: 'hoda@qenatextile.com', phone: '+20 111 708 8080', by: 'Karim Zaki', at: '26 Oct 2026', web: 'facebook.com/qenatextile', docs: DOCS_ON.concat(DOCS_BM),
+      svc: [{ id: 'Online Card', model: 'PSP', bank: 'Bank Misr', st: 'Bank Submission', h: 33, req: { volume: '2500000', orders: '2950', ticket: '850', minTicket: '120', maxTicket: '6500' } }, { id: 'Online Wallet', model: 'PF', st: 'Underwriting Review', h: 7 }] },
+    { name: 'Damietta Furniture Mall', terms: [{ st: 'Rejected', qty: 4, h: 20, why: 'Four terminals need four delivery addresses, and only one showroom is listed. Add the branches in Ras El Bar and New Damietta.' }], industry: 'Retail & E-commerce', email: 'amr@damiettafurniture.com', phone: '+20 122 709 9090', by: 'Aya Muhammed', at: '27 Oct 2026', web: 'www.damiettafurniture.com', store: 'damietta.jpg', docs: DOCS_POS.concat(DOCS_ON),
+      svc: [{ id: 'POS Card', model: 'PF', bank: 'National Bank of Egypt', st: 'Underwriting Review', h: 4 }, { id: 'POS Wallet', model: 'PF', st: 'Underwriting Review', h: 12 }] },
     { name: 'Sohag Language School', industry: 'Education', email: 'mervat@sohagschool.edu', phone: '+20 100 710 1111', by: 'Nour Hamdy', at: '27 Oct 2026', web: 'www.sohagschool.edu', docs: DOCS_ON,
-      svc: [{ id: 'Online Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 2 }, { id: 'Online Instapay', model: 'PF', st: 'Underwriting Review', h: 38, sell: 1.0 }] },
+      svc: [{ id: 'Online Card', model: 'PF', bank: 'CIB', st: 'Underwriting Review', h: 2 }, { id: 'Online Instapay', model: 'PF', st: 'Underwriting Review', h: 38 }] },
   ];
   /* Demo data saved in a visitor's browser by an older version lacks newer fields (MID, pricing detail, new applications), so it is
      reseeded when the version changes. Decisions made on the demo applications are lost when that happens. */
-  const DEMO_VER = 34;
+  const DEMO_VER = 41;
   function seedDemo(force) {
     const cur = j(DEMO_KEY);
     if (!force && cur && cur.__v === DEMO_VER) return;
@@ -285,7 +369,7 @@ window.UW = (function () {
     states().forEach(s => { s.order.forEach(id => s.cases[id] && give(s, id, s.cases[id].status)); (s.kyc || []).forEach(x => give(s, x.key, x.status)); (s.updates || []).forEach(x => give(s, x.key, x.status)); (s.terms || []).forEach(x => give(s, x.key, x.status === 'Pending Review' ? 'Underwriting Review' : x.status)); });
     if (changed) { all.__rr = n; writeLocal(all); }
   }
-  const canSee = c => C.user().sales || !c.assignee || C.user().canReassign || c.assignee === C.user().name;
+  const canSee = c => C.user().sales || C.user().ops || !c.assignee || C.user().canReassign || c.assignee === C.user().name;
 
   /* The MID of the business a case belongs to. The sales prototype's own application is Delta Pharma Group, MID-10200-100. */
   // A demo application always has a MID (derived from its number if an older save lacks it); only a real one can be pending.
@@ -518,11 +602,46 @@ window.UW = (function () {
      clicks Reject, and each button changes the status itself. The workflow diagram still shows both moves. */
   const BUTTON_ONLY = ['UW Approved', 'Pending Sales Action', 'Approved', 'Rejected'];
   const ratesDue = c => c.type === 'service' && c.svc && c.svc.model === 'PSP' && c.svc.rateMode === 'request' && !c.svc.bankRates;
-  const transitions = c => (flowOf(c)[c.ustatus] || []).filter(([, to, bank]) => !(ratesDue(c) && bank === 'approved')).filter(([, to]) => !((c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review') && BUTTON_ONLY.indexOf(to) > -1)).map(([name, to, bank]) => ({ name: name, to: to, bank: bank || '' }));
-  const endNote = c => transitions(c).length ? '' : (c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review' ? 'Use the Approve or Reject button. The status changes when you click one.' : ((c.type === 'terminals' && TERM_END[c.ustatus]) || END[c.ustatus] || 'No moves from this status.'));
+  const OPS_STEP = 'Pending Onboarding Configurations';
+  const isOps = () => !!C.user().ops;
+  const transitions = c => (flowOf(c)[c.ustatus] || []).filter(() => isOps() ? c.ustatus === OPS_STEP : c.ustatus !== OPS_STEP).filter(([, to, bank]) => !(ratesDue(c) && bank === 'approved')).filter(([, to]) => !((c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review') && BUTTON_ONLY.indexOf(to) > -1)).map(([name, to, bank]) => ({ name: name, to: to, bank: bank || '' }));
+  const endNote = c => transitions(c).length ? '' : c.ustatus === OPS_STEP && !isOps() ? 'Waiting for Operations to set up the merchant and mark the configurations done.' : isOps() && c.ustatus !== OPS_STEP && END[c.ustatus] == null ? 'Operations acts only on cases in Pending Onboarding Configurations.' : (c.ustatus === 'Underwriting Review' || c.ustatus === 'Pending Review' ? 'Use the Approve or Reject button. The status changes when you click one.' : ((c.type === 'terminals' && TERM_END[c.ustatus]) || END[c.ustatus] || 'No moves from this status.'));
   /* Returning to Sales, a missing bank requirement and a bank rejection always say why. */
   const needsComment = t => t.to === 'Pending Sales Action' || t.to === 'Rejected by Bank' || t.to === 'Rejected';
-  function transition(c, t, comment) { return t.bank && c.ustatus === 'Sent to Bank' ? bankReply(c, t.bank, comment) : setStatus(c, t.to, comment); }
+  /* What each bank step records. Send to bank: the date and the bank's reference. Approved by bank: the approval reference, the MID and TIDs
+     the bank issued. Configurations done: the Operations checklist, every item ticked. Any other move records only its comment. */
+  const REF = { 'National Bank of Egypt': 'NBE', 'Banque Misr': 'BM', 'Bank Misr': 'BM', CIB: 'CIB', 'QNB Alahli': 'QNB' };
+  const CHECKS = {
+    Online: ['Merchant set up on the Kashier gateway with the bank MID and TID', 'Rates and fees entered as approved', 'Test transaction passed', 'Merchant told the service is live'],
+    POS: ['Merchant set up with the bank MID', 'Terminals configured with the TIDs', 'Rates and fees entered as approved', 'Test transaction passed on a terminal', 'Merchant told the service is live'],
+    bnpl: ['Merchant set up with the provider', 'Rates and fees entered as approved', 'Test transaction passed', 'Merchant told the service is live']
+  };
+  const checksOf = c => isBnpl(c) ? CHECKS.bnpl : c.channel === 'POS' ? CHECKS.POS : CHECKS.Online;
+  function stepForm(c, t) {
+    const bank = (c.banks || [])[0] || 'the bank', pos = c.channel === 'POS';
+    if (t.to === 'Sent to Bank') return { title: 'Send to ' + bank, fields: [
+      { k: 'date', l: 'Date sent', type: 'date', def: new Date(CLOCK).toISOString().slice(0, 10) },
+      { k: 'ref', l: 'Bank reference', hint: 'The request or ticket number ' + bank + ' gave for this merchant.', ph: (REF[bank] || 'BNK') + '-REQ-' },
+      { k: 'note', l: 'Note', opt: true, area: true, ph: 'Anything the team should know about this submission' }] };
+    if (t.bank === 'approved') return { title: 'Approved by ' + bank, fields: [
+      { k: 'ref', l: 'Bank approval reference', hint: 'As written on the bank\'s approval.', ph: (REF[bank] || 'BNK') + '-APR-' },
+      { k: 'mid', l: 'Bank MID', hint: 'The merchant ID the bank issued. 6 to 15 digits.', re: '^\\d{6,15}$', err: 'Enter 6 to 15 digits.', mono: true },
+      { k: 'tid', l: pos ? 'Terminal IDs (TIDs)' : 'Terminal ID (TID)', hint: pos ? 'One per terminal, 8 letters or digits each. Separate them with commas.' : '8 letters or digits.', re: pos ? '^\\s*[A-Za-z0-9]{8}(\\s*,\\s*[A-Za-z0-9]{8})*\\s*$' : '^[A-Za-z0-9]{8}$', err: pos ? 'Each TID is 8 letters or digits, separated by commas.' : 'Enter 8 letters or digits.', mono: true },
+      { k: 'note', l: 'Bank comment', opt: true, area: true }] };
+    if (t.to === 'Active' && c.ustatus === OPS_STEP) return { title: 'Configurations done', checks: checksOf(c), fields: [{ k: 'note', l: 'Note', opt: true, area: true }] };
+    return null;
+  }
+  const stamp_ = d => Object.assign({ by: C.user().name, at: nowStr() }, d);
+  const stepDetail = (kind, d) => !d ? '' : kind === 'sent' ? ['Reference ' + d.ref, d.date ? 'sent on ' + new Date(d.date + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '', d.note || ''].filter(Boolean).join(' · ')
+    : kind === 'approved' ? ['Approval ' + d.ref, 'MID ' + d.mid, 'TID ' + d.tid, d.note || ''].filter(Boolean).join(' · ')
+    : (d.checks || []).join(' · ') + (d.note ? ' · ' + d.note : '');
+  function transition(c, t, comment, data) {
+    const bank = (c.banks || [])[0] || 'the bank';
+    if (data && t.to === 'Sent to Bank') return move(c, 'Bank Submission', { reject: undefined, liveSince: undefined, bankSent: stamp_(data) }, 'sent the ' + c.service + ' case to ' + bank, stepDetail('sent', data));
+    if (data && t.bank === 'approved' && c.ustatus === 'Sent to Bank') return move(c, 'Bank Submission', { stage: 'config', bankAnswer: stamp_(Object.assign({ decision: 'Approved', bank: bank }, data)) }, 'recorded that ' + bank + ' approved the ' + c.service + ' case', stepDetail('approved', data));
+    if (data && t.to === 'Active' && c.ustatus === OPS_STEP) return move(c, 'Live', { config: stamp_(data), liveSince: new Date(CLOCK).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) }, 'marked the configurations done for the ' + c.service + ' case. The service is Active', stepDetail('config', data));
+    return t.bank && c.ustatus === 'Sent to Bank' ? bankReply(c, t.bank, comment) : setStatus(c, t.to, comment);
+  }
   /* Any status, at any time, in either direction. A status written here replaces the earlier decision (rejection, go-live date) rather than stacking on it. */
   function setStatus(c, to, comment) {
     const why = String(comment || '').trim(), svc = c.service || c.caseType, bank = (c.banks || [])[0] || 'The bank', back = 'moved the ' + svc + ' case to ' + to;
@@ -769,6 +888,6 @@ window.UW = (function () {
   }
 
   return { C: C, STATUS: STATUS, SHOWN: SHOWN, DEMO_URL: DEMO_URL, chip: chip, all: all, get: get, state: state, checks: checks, progress: progress, setReview: setReview,
-    addNote: addNote, assign: assign, approve: approve, reject: reject, related: related, goLive: goLive, bankReply: bankReply, setStatus: setStatus, FLOW: FLOW, flowOf: flowOf, transitions: transitions, endNote: endNote, BNPL: BNPL, isBnpl: isBnpl, transition: transition, needsComment: needsComment, stateFor: stateFor, saveState: save, toBank: toBank, toConfig: toConfig, activate: activate, ORDER: ORDER, ustatus: ustatus, activity: activity, wait: wait, salesUrl: salesUrl, asCases: asCases, label: label,
+    addNote: addNote, assign: assign, approve: approve, reject: reject, related: related, goLive: goLive, bankReply: bankReply, setStatus: setStatus, FLOW: FLOW, flowOf: flowOf, transitions: transitions, endNote: endNote, stepForm: stepForm, isOps: isOps, OPS_STEP: OPS_STEP, BNPL: BNPL, isBnpl: isBnpl, transition: transition, needsComment: needsComment, stateFor: stateFor, saveState: save, toBank: toBank, toConfig: toConfig, activate: activate, ORDER: ORDER, ustatus: ustatus, activity: activity, wait: wait, salesUrl: salesUrl, asCases: asCases, label: label,
     resetDemo: resetDemo, TYPE: TYPE, PHASE2: PHASE2, STEPPER: STEPPER, BANK_RESPONSE: BANK_RESPONSE, markReady: markReady, unmarkReady: unmarkReady, nbeInput: nbeInput, logExport: logExport, exported: exported, markSent: markSent, recordAnswer: recordAnswer, bmInput: bmInput, bmReady: bmReady, logBatchExport: logBatchExport, sendBatch: sendBatch, siblings: siblings, readiness: readiness, setField: setField, settings: settings, saveSettings: saveSettings, FIXED_LABEL: FIXED_LABEL, FIXED_HINT: FIXED_HINT, INDUSTRIES: Object.keys(MCC) };
 })();

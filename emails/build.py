@@ -222,9 +222,12 @@ ops_body = '\n'.join([
             '{{#if bank_rates_by}}' + p('Rates entered from the bank&rsquo;s email by {{bank_rates_by}} on {{bank_rates_at}}.', 0, 13, C['muted']).replace('margin:0 0 0px', 'margin:8px 0 0') + '{{/if}}'),
     section(h2('Approvals') + details([
         ('Underwriting', '{{uw_approved_by}} · {{uw_approved_at}}'),
-        '{{#if bank_approved_at}}' + drow('Bank', '{{bank_name}} · {{bank_approved_at}}') + '{{/if}}'])),
+        '{{#if bank_approved_at}}' + drow('Bank', '{{bank_name}} · {{bank_approved_at}}') + '{{/if}}',
+        '{{#if bank_approval_ref}}' + drow('Bank approval reference', '{{bank_approval_ref}}') + '{{/if}}',
+        '{{#if bank_mid}}' + drow('Bank MID', '{{bank_mid}}') + '{{/if}}',
+        '{{#if bank_tid}}' + drow('TID', '{{bank_tid}}') + '{{/if}}'])),
     section(h2('What to do next') +
-            p('Configure the service, then open the case and choose <b>Configurations done</b>. The service then shows as Active on the application.', 20) +
+            p('Set up the merchant with the bank MID and TID, enter the approved rates and run a test transaction. Then open the case, choose <b>Configurations done</b> and tick the checklist. The service then shows as Active on the application.', 20) +
             button('{{case_url}}', 'Open the case')),
 ])
 
@@ -263,12 +266,12 @@ DATA = {
     'sales-case-returned': [
         ('', 'Underwriting Review', dict(common('CASE-183'), recipient_first_name='Nour', is_bank_return=False, case_id='CASE-183', case_title='Merchant information update',
              case_type='Change KYB/KYC', application_id='APP-24081411', merchant_name='Luxor Heritage Tours', returned_from='Underwriting Review',
-             returned_by_name='Layla Hassan', returned_at='20 Oct 2026, 16:05', can_cancel=True,
+             returned_by_name='Rana Adel', returned_at='20 Oct 2026, 16:05', can_cancel=True,
              reason='The new commercial register number does not match the uploaded commercial register. Please check the number with the merchant.',
              changes=[dict(label='Commercial register no.', **{'from': '118204', 'to': '118240'}), dict(label='Business address', **{'from': '12 Corniche El Nil, Luxor', 'to': '14 Corniche El Nil, Luxor'})])),
         ('bank', 'Missing bank requirements', dict(common('CASE-211'), recipient_first_name='Nour', is_bank_return=True, case_id='CASE-211', case_title='Card (Online)',
              case_type='Service Activation Request', application_id='APP-24081411', merchant_name='Luxor Heritage Tours', returned_from='Sent to Bank',
-             returned_by_name='Layla Hassan', returned_at='20 Oct 2026, 13:30', can_cancel=False,
+             returned_by_name='Rana Adel', returned_at='20 Oct 2026, 13:30', can_cancel=False,
              reason='Bank Misr needs the signed acquiring agreement on the bank letterhead, stamped by the merchant.', changes=[])),
     ],
     'ops-pending-configuration': [
@@ -276,7 +279,8 @@ DATA = {
              legal_name='Luxor Heritage Tours for Tourism S.A.E.', salesperson_name='Nour Hamdy', payout_method='Bank account · Bank Misr · **** 4821',
              service_name='Card (Online)', model='PF - Online', bank_name='Bank Misr', currencies='EGP', operations='Recurring, Auth & Cap', notes='Merchant wants recurring payments for tour deposits.',
              installment_plans=[], rates=[dict(label='Local rates', institution='', value='1.72% + 1.96 EGP'), dict(label='International rate (EGP)', institution='', value='2.45% + 2.94 EGP')],
-             bank_rates_by='', bank_rates_at='', uw_approved_by='Layla Hassan', uw_approved_at='14 Oct 2026', bank_approved_at='20 Oct 2026')),
+             bank_rates_by='', bank_rates_at='', uw_approved_by='Rana Adel', uw_approved_at='14 Oct 2026', bank_approved_at='20 Oct 2026',
+             bank_approval_ref='BM-APR-2026-30411', bank_mid='402118765', bank_tid='77812290')),
     ],
 }
 
