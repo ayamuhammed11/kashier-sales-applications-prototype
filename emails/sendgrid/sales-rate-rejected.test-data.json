@@ -1,0 +1,44 @@
+{
+  "logo_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/img/kashier-logo-email.png",
+  "case_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/cases.html?case=CASE-211",
+  "application_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/sales-applications/application.html?app=APP-24081411",
+  "recipient_first_name": "Nour",
+  "is_rate_change": false,
+  "case_id": "CASE-211",
+  "application_id": "APP-24081411",
+  "merchant_name": "Luxor Heritage Tours",
+  "service_name": "Card (Online)",
+  "decided_by_name": "Karim Zaki",
+  "decided_by_role": "Head of Sales",
+  "decided_at": "21 Oct 2026, 11:40",
+  "rejected_summary": "1 of the 3 rates",
+  "decision_comment": "0.9% is too far below the floor for a new travel merchant. 1.25% is the lowest we can do.",
+  "rates": [
+    {
+      "label": "Local rates",
+      "institution": "Bank Misr",
+      "requested": "0.90% + 2.00 EGP",
+      "published": "1.72% + 1.96 EGP",
+      "rejected": true,
+      "approved": false,
+      "decided_by": "Karim Zaki",
+      "comment": "0.9% is too far below the floor."
+    },
+    {
+      "label": "International rate (EGP)",
+      "institution": "Bank Misr",
+      "requested": "2.20% + 2.90 EGP",
+      "published": "2.45% + 2.94 EGP",
+      "rejected": false,
+      "approved": true
+    },
+    {
+      "label": "International rate (USD)",
+      "institution": "Bank Misr",
+      "requested": "2.30% + 2.90 EGP",
+      "published": "2.45% + 2.94 EGP",
+      "rejected": false,
+      "approved": true
+    }
+  ]
+}

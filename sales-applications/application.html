@@ -7,8 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Noto+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="shared/base.css?v=20261130g">
-<link rel="stylesheet" href="shared/sa.css?v=20261130g">
+<link rel="stylesheet" href="shared/base.css?v=20261201b">
+<link rel="stylesheet" href="shared/sa.css?v=20261201b">
 <style>
   /* Final: C's page structure; services are viewed on the page, added and edited in a drawer. */
   .wrap { max-width: 1600px; margin-inline: auto; display: flex; flex-direction: column; gap: 24px; }
@@ -144,20 +144,20 @@
   .hub-pop { padding: 16px 20px 12px; overflow-y: auto; max-height: 70vh; }
   @media (max-width: 767px) { .c-status { flex-wrap: wrap; } .c-status .btn-primary { flex-basis: 100%; } .hub-cl { margin-inline-start: auto; } }
 </style>
-<link rel="stylesheet" href="../uw-case-view.css?v=20261130g">
+<link rel="stylesheet" href="../uw-case-view.css?v=20261201b">
 <link rel="icon" type="image/svg+xml" href="../img/kashier-favicon.svg">
 </head>
 <body>
 <script src="shared/agent-icons.js"></script>
-<script src="shared/sa-core.js?v=20261130g"></script>
-<script src="../rate-decisions.js?v=20261130g"></script>
-<script src="../cases-core.js?v=20261130g"></script>
+<script src="shared/sa-core.js?v=20261201b"></script>
+<script src="../rate-decisions.js?v=20261201b"></script>
+<script src="../cases-core.js?v=20261201b"></script>
 <script>/* The bank export files are not part of the public prototype: load them only where they exist, so the public site makes no failing requests. */
 if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'nbe-export', 'bm-defaults', 'bm-export'].map(f => '<script src="../' + f + '.js"><\/script>').join(''));</script>
-<script src="shared/bank-sheet.js?v=20261130g"></script>
-<script src="../uw-core.js?v=20261130g"></script>
-<script src="../uw-bm.js?v=20261130g"></script>
-<script src="../uw-case-view.js?v=20261130g"></script>
+<script src="shared/bank-sheet.js?v=20261201b"></script>
+<script src="../uw-core.js?v=20261201b"></script>
+<script src="../uw-bm.js?v=20261201b"></script>
+<script src="../uw-case-view.js?v=20261201b"></script>
 <script>
 (function () {
   const VARIANTS = [{ key: 'final', href: 'application.html', label: 'Final · Application' }, { key: 'a', href: 'variant-a.html', label: 'A' }, { key: 'b', href: 'variant-b.html', label: 'B' }, { key: 'c', href: 'variant-c.html', label: 'C' }, { key: 'cmp', href: 'compare.html', label: 'Compare' }];
@@ -218,8 +218,12 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
   let dr = null; // { mode, id, ch, q, snap, saved, api, adv: {li: bool}, sel: {li: ruleId}, showRules: {li: bool} }
   const snapshot = () => JSON.stringify({ svc: SA.S.svc, order: SA.S.order, terminals: SA.S.terminals, just: SA.S.just, log: SA.S.log });
   const restore = s => { const o = JSON.parse(s); Object.assign(SA.S, o); };
-  function openSvcDrawer(mode, id, flow) {
+  /* mode 'live': edit an ACTIVE service. The drawer works on a draft of the setup (the live one, plus the open update if there is one);
+     on Submit the draft is compared with the live setup and becomes a Rate Approval Request or a Service Update case. The live service
+     itself never changes here. */
+  function openSvcDrawer(mode, id, flow, prev) {
     dr = { mode, flow: !!flow, id: id || null, ch: 'Online', q: '', snap: snapshot(), saved: false, adv: {}, sel: {}, showRules: {} };
+    if (mode === 'live') { dr.live = { orig: SA.clone(SA.S.svc[id]), prev: prev || null, comment: (prev && prev.comment) || '' }; SA.S.svc[id] = SA.liveBase(id, prev); dr.snap1 = snapshot(); }
     if (id) SA.S.svc[id].lines.forEach((l, li) => { dr.adv[li] = !!l.adv; });
     if (flow && mode === 'add') SA.beginSetup();
     SA.drawer({ size: 'xl', title: mode === 'add' ? 'Add service' : `Edit ${SA.label(id)}`, sub: mode === 'add' ? 'Pick a service, then set its model, institution and rates.' : esc(SA.SVC_HINT[SA.nmOf(id)]),
@@ -227,6 +231,12 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
         if (dr.flow && mode === 'edit' && !dr.saved) {   // back from the documents step: closing cancels the whole request
           const sid = dr.id;
           SA.confirmBox({ title: 'Cancel this service request?', body: `${esc(SA.label(sid))} is not added.`, ok: 'Cancel request', danger: true }).then(ok => { if (ok) { dr.saved = true; api.close(true); SA.cancelSetup(sid); } });
+          return false;
+        }
+        if (dr.live) {
+          if (dr.saved) return true;
+          if (snapshot() === dr.snap1) { restore(dr.snap); return true; }
+          SA.confirmBox({ title: 'Discard changes?', body: `Your changes to ${esc(SA.label(dr.id))} won't be submitted. The service keeps its current setup.`, ok: 'Discard', danger: true }).then(ok => { if (ok) { restore(dr.snap); api.close(true); } });
           return false;
         }
         if (dr.saved || snapshot() === dr.snap) { if (!dr.saved) restore(dr.snap); return true; }
@@ -272,17 +282,28 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
   function setupBody() {
     const S = SA.S, id = dr.id, c = S.svc[id];
     const ico = { Card: 'card', 'Bank Installments': 'card', Wallet: 'wallet', Instapay: 'send' }[SA.nmOf(id)] || 'banknotes';
-    return `${dr.mode === 'add' ? `<div class="svc-sum"><span class="ico">${icon(ico, 'ic-20')}</span><span class="tt"><b>${esc(SA.nmOf(id))}</b><span>${SA.chOf(id)} · ${esc(SA.SVC_HINT[SA.nmOf(id)])}</span></span><button type="button" class="btn btn-outline btn-sm" data-act="dBack">Change service</button></div>` : ''}
+    const L = dr.live, rj = L && L.prev && L.prev.reject;
+    const liveTop = L ? `<div class="note">${icon('info', 'ic')}<p>The service stays live with its current setup until the change is approved. A change of <b>rates only</b> is a <b>Rate Approval Request</b>: the Sales Manager or Head of Sales approves it, and the new rates apply right away. Any other change (model, institution, installment plans, rate request details, card options or notes) is a <b>Service Update</b> for the Underwriting team.${L.prev ? ` Your changes update the pending <b>${esc(L.prev.caseId)}</b> case.` : ''}</p></div>
+      ${rj ? `<div class="rj-box">${icon('xcircle', 'ic-16')}<div><b>${rj.source === 'approver' ? `Rejected by ${esc(rj.by)} (${esc(rj.role)})` : 'Rejected by the Underwriting team'}</b>${rj.comment ? `<p>${esc(rj.comment)}</p>` : ''}</div></div>` : ''}` : '';
+    const liveEnd = L ? `${SA.isCard(id) ? '' : `<div class="dsec"><div class="fld"><label for="lun">Notes <span class="opt">(optional)</span></label><textarea class="inp" id="lun" data-note="${esc(id)}" placeholder="Any comment about this setup">${esc(c.notes || '')}</textarea></div></div>`}
+      <div class="dsec"><div class="fld"><label for="luc">Why the change? <span class="opt">(optional)</span></label><textarea class="inp" id="luc" data-luc placeholder="Shown to the approvers and the Underwriting team as the justification">${esc(L.comment)}</textarea></div></div>` : '';
+    return `${liveTop}${dr.mode === 'add' ? `<div class="svc-sum"><span class="ico">${icon(ico, 'ic-20')}</span><span class="tt"><b>${esc(SA.nmOf(id))}</b><span>${SA.chOf(id)} · ${esc(SA.SVC_HINT[SA.nmOf(id)])}</span></span><button type="button" class="btn btn-outline btn-sm" data-act="dBack">Change service</button></div>` : ''}
       <div class="grid2"><div class="fld"><label for="dm">Model</label>${SA.modelSelect(id).replace('<select ', '<select id="dm" ')}</div>
       </div>
       ${c.model === 'PSP' ? `<div class="dsec"><span class="sub-h" id="rmode-l">Rates</span><div class="choice" role="radiogroup" aria-labelledby="rmode-l"><button type="button" role="radio" aria-checked="${!SA.isReq(id)}" data-act="dRmode" data-v="rules">Use the pricing rules</button><button type="button" role="radio" aria-checked="${SA.isReq(id)}" data-act="dRmode" data-v="request">Request rates from the bank</button></div>
         <p class="hint" style="margin:0">${SA.isReq(id) ? 'The case goes through Underwriting Review and is sent to the bank as usual. The bank replies by email with the rates; Underwriting enters them on the service and the case moves to Pending Onboarding Configurations.' : 'Pick a published pricing rule or enter the rates.'}</p></div>` : ''}
       <div class="dsec"><span class="sub-h">${SA.isReq(id) ? 'Financial institution' : SA.needsBank(id) ? 'Financial institution and pricing' : 'Pricing'}</span>${c.lines.map((l, li) => lineHTML(id, li)).join('')}${SA.canAddInst(id) ? `<button type="button" class="link-btn" data-act="addInst" data-id="${esc(id)}" style="align-self:flex-start">${icon('plus', 'ic')}Add institution</button>` : ''}</div>
       ${SA.isReq(id) ? `<div class="dsec"><span class="sub-h">Rate request details</span><div class="grid2"><div class="fld"><label for="rqv">Expected monthly volume</label><span class="money"><input id="rqv" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(SA.reqOf(id).volume)}" data-rq="${esc(id)}|volume"><span class="u">EGP</span></span></div><div class="fld"><label for="rqo">Expected total number of orders per month</label><span class="money"><input id="rqo" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(SA.reqOf(id).orders)}" data-rq="${esc(id)}|orders"><span class="u">Orders</span></span></div><div class="fld"><label for="rqt">Average ticket size</label><span class="money"><input id="rqt" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(SA.reqOf(id).ticket)}" data-rq="${esc(id)}|ticket"><span class="u">EGP</span></span></div><div class="fld"><label for="rqmin">Minimum ticket size</label><span class="money"><input id="rqmin" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(SA.reqOf(id).minTicket)}" data-rq="${esc(id)}|minTicket"><span class="u">EGP</span></span></div><div class="fld"><label for="rqmax">Maximum ticket size</label><span class="money"><input id="rqmax" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(SA.reqOf(id).maxTicket)}" data-rq="${esc(id)}|maxTicket"><span class="u">EGP</span></span></div></div></div>` : ''}
-      ${SA.isCard(id) ? `<div class="dsec"><span class="sub-h">Card options</span>${SA.cardOptions(id)}</div>` : ''}`;
+      ${SA.isCard(id) ? `<div class="dsec"><span class="sub-h">Card options</span>${SA.cardOptions(id)}</div>` : ''}${liveEnd}`;
   }
   function drawFoot() {
     if (!dr.id) return `<span class="sp hint">Pick a service to continue.</span><button type="button" class="btn btn-outline" data-act="dCancel">Cancel</button>`;
+    if (dr.live) {
+      const st = SA.svcState(dr.id), r = SA.diffSvc(dr.id, dr.live.orig, SA.S.svc[dr.id]), prev = dr.live.prev, n = r.changes.length;
+      const kind = r.patches.length && r.patches.every(p => p.type === 'rate') ? 'Rate Approval Request' : 'Service Update';
+      const msg = st.issues.length ? `${st.issues[0]}.` : n ? `${n} change${n > 1 ? 's' : ''} · ${kind}${st.flags.length ? ` · ${st.flags.length} rate${st.flags.length > 1 ? 's' : ''} below published` : ''}` : prev ? `No changes left. Submitting cancels ${prev.caseId}.` : 'No changes yet.';
+      return `<span class="sp hint">${esc(msg)}</span><button type="button" class="btn btn-outline" data-act="dCancel">Cancel</button><button type="button" class="btn btn-primary" data-act="dSave" ${st.issues.length || (!n && !prev) ? 'disabled' : ''}>${prev ? (prev.reject ? 'Resubmit update' : 'Save changes') : 'Submit update'}</button>`;
+    }
     const st = SA.svcState(dr.id), posMiss = false;
     const msg = st.issues.length ? `${st.issues[0]}. You can finish this later.` : posMiss ? 'Enter the number of terminals. You can finish this later.' : st.flags.length ? `${st.flags.length} rate${st.flags.length > 1 ? 's' : ''} below published. You'll add a justification when you continue` : SA.reqOpen(dr.id) ? 'Ready. Underwriting will get the rates from the bank' : 'Ready';
     return `<span class="sp hint">${esc(msg)}</span><button type="button" class="btn btn-outline" data-act="dCancel">Cancel</button><button type="button" class="btn btn-primary" data-act="dSave">${dr.flow ? 'Next' : dr.mode === 'add' ? 'Add service' : 'Save changes'}</button>`;
@@ -290,7 +311,8 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
   function drawSvc() {
     if (!dr || !dr.api || !dr.api.el.isConnected) return;
     if (dr.id && !SA.S.svc[dr.id]) dr.id = null;
-    dr.api.setTitle(dr.mode === 'add' ? (dr.id ? `Add ${esc(SA.label(dr.id))}` : 'Add service') : `Edit ${esc(SA.label(dr.id))}`, dr.id ? esc(SA.SVC_HINT[SA.nmOf(dr.id)]) : 'Pick a service, then set its model, institution and rates.');
+    if (dr.live) dr.api.setTitle(dr.live.prev && dr.live.prev.reject ? 'Edit and resubmit the update' : 'Edit active service', `${esc(SA.label(dr.id))} · ${esc(SA.S.merchant.name)}`);
+    else dr.api.setTitle(dr.mode === 'add' ? (dr.id ? `Add ${esc(SA.label(dr.id))}` : 'Add service') : `Edit ${esc(SA.label(dr.id))}`, dr.id ? esc(SA.SVC_HINT[SA.nmOf(dr.id)]) : 'Pick a service, then set its model, institution and rates.');
     dr.api.body.innerHTML = (dr.flow ? SA.stepperHTML(dr.id, 1, false) : '') + (dr.id ? setupBody() : pickBody());
     let f = dr.api.el.querySelector('.df'); if (!f) { f = document.createElement('div'); f.className = 'df'; dr.api.el.append(f); }
     f.dataset.live = 'dfoot'; f.innerHTML = drawFoot();
@@ -355,10 +377,11 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
         <div class="c-status" data-live="status">${statusBar()}</div></div>`;
     },
     afterRender() { drawSvc(); },
+    liveEditor: (id, prev) => openSvcDrawer('live', id, false, prev),
     live: { stp: stepper, sfoot: () => footFor(cur()), status: statusBar,
       dfoot: () => dr ? drawFoot() : '', plist: () => dr ? pickList() : '',
       dv: el => { const c = SA.S.svc[el.dataset.id]; if (!c) return ''; const t = SA.tiersFor(el.dataset.id, c.lines[+el.dataset.li]).find(x => x.key === el.dataset.k); return t ? SA.verdictHTML(el.dataset.id, +el.dataset.li, t) : ''; } },
-    input(el) { if (el.dataset.dq != null && dr) { dr.q = el.value; return true; } return false; },
+    input(el) { if (el.dataset.dq != null && dr) { dr.q = el.value; return true; } if (el.dataset.luc != null && dr && dr.live) { dr.live.comment = el.value; return true; } return false; },
     reset() { SA.S.step = 0; },
     act: {
       checklist: (d, el) => { SA.popover(el, `<div class="pop-b hub-pop">${SA.checklistHTML()}</div>`, p => p.querySelector('button')?.focus(), { width: 420 }); return false; },
@@ -380,6 +403,12 @@ if (!/\.github\.io$/.test(location.hostname)) document.write(['nbe-defaults', 'n
       },
       dCancel: () => { dr.api.close(); return false; },
       dSave: () => { const id = dr.id, add = dr.mode === 'add';
+        if (dr.live) {
+          if (!SA.svcState(id).ready) { SA.toast('Finish the service and its rates first'); return false; }
+          const r = SA.diffSvc(id, dr.live.orig, SA.S.svc[id]), prev = dr.live.prev, comment = dr.live.comment.trim();
+          if (!r.patches.length && !prev) return false;
+          restore(dr.snap); dr.saved = true; dr.api.close(true); SA.saveUpd(id, prev, r, comment); return false;
+        }
         if (dr.flow) {
           const st = SA.svcState(id), posMiss = false;
           if (!st.ready || posMiss) { SA.toast('Finish the service and its rates first'); return false; }

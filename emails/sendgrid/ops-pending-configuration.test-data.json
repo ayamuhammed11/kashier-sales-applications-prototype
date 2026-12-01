@@ -1,0 +1,36 @@
+{
+  "logo_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/img/kashier-logo-email.png",
+  "case_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/cases.html?case=CASE-211",
+  "application_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/sales-applications/application.html?app=APP-24081411",
+  "recipient_first_name": "team",
+  "case_id": "CASE-211",
+  "application_id": "APP-24081411",
+  "merchant_name": "Luxor Heritage Tours",
+  "legal_name": "Luxor Heritage Tours for Tourism S.A.E.",
+  "salesperson_name": "Nour Hamdy",
+  "payout_method": "Bank account · Bank Misr · **** 4821",
+  "service_name": "Card (Online)",
+  "model": "PF - Online",
+  "bank_name": "Bank Misr",
+  "currencies": "EGP",
+  "operations": "Recurring, Auth & Cap",
+  "notes": "Merchant wants recurring payments for tour deposits.",
+  "installment_plans": [],
+  "rates": [
+    {
+      "label": "Local rates",
+      "institution": "",
+      "value": "1.72% + 1.96 EGP"
+    },
+    {
+      "label": "International rate (EGP)",
+      "institution": "",
+      "value": "2.45% + 2.94 EGP"
+    }
+  ],
+  "bank_rates_by": "",
+  "bank_rates_at": "",
+  "uw_approved_by": "Layla Hassan",
+  "uw_approved_at": "14 Oct 2026",
+  "bank_approved_at": "20 Oct 2026"
+}

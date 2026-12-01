@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{#if is_bank_return}}Bank needs more{{else}}Case returned{{/if}} · {{case_id}} · {{merchant_name}}</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700&amp;family=Noto+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
+  a { color: #2955B1; }
+  @media (max-width: 620px) {
+    .wrap { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .lbl { width: 120px !important; }
+    .outer { padding: 16px 8px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#F5F6F6;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{case_title}} for {{merchant_name}} is back with you: {{reason}}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#F5F6F6" style="background:#F5F6F6;">
+<tr><td class="outer" align="center" style="padding:32px 16px;">
+  <table role="presentation" class="wrap" width="600" cellspacing="0" cellpadding="0" border="0" style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid #E6E8E8;border-radius:4px;border-collapse:separate;">
+    <tr><td class="px" style="padding:20px 32px;border-bottom:1px solid #F5F6F6;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr>
+        <td style="vertical-align:middle;"><img src="{{logo_url}}" width="120" height="29" alt="Kashier" style="display:block;border:0;width:120px;height:29px;"></td>
+        <td align="right" style="vertical-align:middle;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#637373;">Agent Portal</td>
+      </tr></table>
+    </td></tr>
+    <tr><td class="px" style="padding:28px 32px 32px;">
+<span style="display:inline-block;padding:2px 6px;border:1px solid #FFE6B6;border-radius:2px;background:#FFF7E8;color:#B77801;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;">Pending Sales Action</span>
+<h1 style="margin:16px 0 12px;font-family:'Outfit',Arial,Helvetica,sans-serif;font-size:24px;line-height:32px;font-weight:700;color:#202020;">{{#if is_bank_return}}The bank needs more for your case{{else}}Underwriting returned your case{{/if}}</h1>
+<p style="margin:0 0 8px;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#202020;">Hi {{recipient_first_name}},</p>
+<p style="margin:0 0 20px;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#202020;">{{#if is_bank_return}}The bank asked for more before it can approve <b>{{case_title}}</b> for <b>{{merchant_name}}</b>. {{returned_by_name}} from Underwriting sent the case back to you.{{else}}{{returned_by_name}} from Underwriting returned <b>{{case_title}}</b> for <b>{{merchant_name}}</b> to you.{{/if}}</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate;"><tr><td style="padding:12px 16px;background:#FFEAED;border:1px solid #FFD0D6;border-radius:4px;font-family:'Noto Sans',Arial,Helvetica,sans-serif;"><div style="font-size:13px;line-height:20px;font-weight:600;color:#A50017;">{{#if is_bank_return}}Missing bank requirements{{else}}Reason{{/if}}</div><div style="margin-top:4px;font-size:14px;line-height:22px;color:#202020;">{{reason}}</div><div style="margin-top:6px;font-size:12px;line-height:18px;color:#637373;">{{returned_by_name}} (Underwriting) · {{returned_at}}</div></td></tr></table>
+<div style="margin-top:28px;"><h2 style="margin:0 0 8px;font-family:'Outfit',Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;font-weight:700;color:#202020;">Case</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;"><tr><td class="lbl" width="160" style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;width:160px;padding-right:16px;font-size:13px;line-height:20px;color:#556767;">Case ID</td><td style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#202020;"><a href="{{case_url}}" style="color:#2955B1;text-decoration:underline;">{{case_id}}</a></td></tr><tr><td class="lbl" width="160" style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;width:160px;padding-right:16px;font-size:13px;line-height:20px;color:#556767;">Case type</td><td style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#202020;">{{case_type}}</td></tr><tr><td class="lbl" width="160" style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;width:160px;padding-right:16px;font-size:13px;line-height:20px;color:#556767;">Merchant</td><td style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#202020;">{{merchant_name}}</td></tr><tr><td class="lbl" width="160" style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;width:160px;padding-right:16px;font-size:13px;line-height:20px;color:#556767;">Application</td><td style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#202020;"><a href="{{application_url}}" style="color:#2955B1;text-decoration:underline;">{{application_id}}</a></td></tr><tr><td class="lbl" width="160" style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;width:160px;padding-right:16px;font-size:13px;line-height:20px;color:#556767;">Returned from</td><td style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#202020;">{{returned_from}}</td></tr><tr><td class="lbl" width="160" style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;width:160px;padding-right:16px;font-size:13px;line-height:20px;color:#556767;">Status</td><td style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#202020;"><span style="display:inline-block;padding:2px 6px;border:1px solid #FFE6B6;border-radius:2px;background:#FFF7E8;color:#B77801;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;">Pending Sales Action</span></td></tr></table></div>
+{{#if changes}}<div style="margin-top:28px;"><h2 style="margin:0 0 8px;font-family:'Outfit',Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;font-weight:700;color:#202020;">Your requested changes</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">{{#each changes}}<tr><td class="lbl" width="160" style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;width:160px;padding-right:16px;font-size:13px;line-height:20px;color:#556767;">{{label}}</td><td style="padding:10px 0;border-top:1px solid #F5F6F6;vertical-align:top;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#202020;"><span style="color:#637373;text-decoration:line-through;">{{from}}</span> &rarr; <b>{{to}}</b></td></tr>{{/each}}</table></div>{{/if}}
+<div style="margin-top:28px;"><h2 style="margin:0 0 8px;font-family:'Outfit',Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;font-weight:700;color:#202020;">What to do next</h2><p style="margin:0 0 20px;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#202020;">Fix what the {{#if is_bank_return}}bank asked for{{else}}reason asks for{{/if}}, then open the case and choose <b>Edit and resubmit</b>. The case goes back to Underwriting Review.{{#if can_cancel}} If the change is no longer needed, you can cancel it from the case.{{/if}}</p><table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td bgcolor="#001F5F" style="border-radius:4px;"><a href="{{case_url}}" style="display:inline-block;padding:11px 20px;border-radius:4px;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:14px;line-height:18px;font-weight:600;color:#FFFFFF;text-decoration:none;">Open the case</a></td></tr></table></div>
+    </td></tr>
+    <tr><td class="px" style="padding:16px 32px;background:#F5F6F6;border-top:1px solid #E6E8E8;border-radius:0 0 4px 4px;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#637373;">You get this email because you submitted this case.</td></tr>
+  </table>
+  <table role="presentation" class="wrap" width="600" cellspacing="0" cellpadding="0" border="0" style="width:600px;max-width:600px;">
+    <tr><td class="px" style="padding:16px 32px 0;font-family:'Noto Sans',Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#637373;text-align:center;">Kashier · Agent Portal. This is an automatic email; replies are not read.</td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "logo_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/img/kashier-logo-email.png",
+  "case_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/cases.html?case=CASE-211",
+  "application_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/sales-applications/application.html?app=APP-24081411",
+  "recipient_first_name": "Nour",
+  "is_bank_return": true,
+  "case_id": "CASE-211",
+  "case_title": "Card (Online)",
+  "case_type": "Service Activation Request",
+  "application_id": "APP-24081411",
+  "merchant_name": "Luxor Heritage Tours",
+  "returned_from": "Sent to Bank",
+  "returned_by_name": "Layla Hassan",
+  "returned_at": "20 Oct 2026, 13:30",
+  "can_cancel": false,
+  "reason": "Bank Misr needs the signed acquiring agreement on the bank letterhead, stamped by the merchant.",
+  "changes": []
+}

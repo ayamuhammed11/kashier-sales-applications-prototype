@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kashier | Email templates</title>
+<link rel="icon" href="../img/kashier-favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Noto+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../sales-applications/shared/base.css?v=20261201b">
+<style>
+  body { background: var(--bg); }
+  .page { max-width: 1305px; margin: 0 auto; padding: 16px; }
+  @media (min-width: 768px) { .page { padding: 24px; } }
+  @media (min-width: 1024px) { .page { padding: 32px; } }
+  .ph h1 { font-size: 25px; line-height: 1.25; }
+  @media (min-width: 1024px) { .ph h1 { font-size: 31px; } }
+  .ph p { margin: 4px 0 0; color: var(--muted-fg); }
+  .lay { display: grid; gap: 24px; margin-top: 24px; }
+  @media (min-width: 1024px) { .lay { grid-template-columns: 300px minmax(0, 1fr); align-items: start; } }
+  .card { background: var(--white); border: 1px solid var(--border-subtle); border-radius: var(--radius); }
+  .list { padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+  .grp { padding: 12px 12px 4px; font-size: 12px; color: var(--cadet-base); }
+  .item { display: flex; flex-direction: column; gap: 2px; text-align: start; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--radius); background: none; font: inherit; color: var(--foreground); cursor: pointer; }
+  .item span { font-size: 12px; color: var(--muted-fg); }
+  .item:hover { background: var(--primary-10); }
+  .item:active { background: var(--ocean-20); }
+  .item[aria-current="true"] { background: var(--primary-10); box-shadow: inset 3px 0 0 var(--primary); }
+  .item:focus-visible, .seg button:focus-visible, .lnk:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .meta { padding: 16px; display: grid; gap: 8px 24px; }
+  @media (min-width: 768px) { .meta { padding: 24px; grid-template-columns: 140px minmax(0, 1fr); } }
+  .meta dt { font-size: 12px; color: var(--cadet-base); }
+  .meta dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+  @media (min-width: 768px) { .meta dd { margin: 0; } }
+  .meta code { font-size: 12px; color: var(--muted-fg); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border-subtle); }
+  @media (min-width: 768px) { .bar { padding: 12px 24px; } }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .seg button { border: 0; background: var(--white); padding: 7px 14px; font: inherit; color: var(--foreground); cursor: pointer; }
+  .seg button + button { border-inline-start: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--primary-10); color: var(--primary); font-weight: 600; }
+  .seg button:active { background: var(--ocean-20); }
+  .sp { flex: 1; }
+  .lnk { color: var(--link); font-size: 13px; }
+  .lnk:hover { color: var(--primary-hover); }
+  .stage { background: var(--muted); padding: 16px 0; display: flex; justify-content: center; border-top: 1px solid var(--border-subtle); border-radius: 0 0 var(--radius) var(--radius); overflow-x: auto; }
+  .stage iframe { border: 0; background: var(--muted); width: 680px; max-width: 100%; height: 900px; display: block; }
+  .stage.m iframe { width: 375px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="ph">
+    <h1>Email templates</h1>
+    <p>SendGrid dynamic templates for cases. Each preview is the template rendered with its test data.</p>
+  </div>
+  <div class="lay">
+    <nav class="card list" id="list" aria-label="Templates"></nav>
+    <section class="card" aria-live="polite">
+      <dl class="meta" id="meta"></dl>
+      <div class="bar">
+        <div class="seg" role="group" aria-label="Preview width"><button type="button" aria-pressed="true" data-w="d">Desktop</button><button type="button" aria-pressed="false" data-w="m">Mobile</button></div>
+        <span class="sp"></span>
+        <a class="lnk" id="src" target="_blank" rel="noopener">Template HTML</a>
+        <a class="lnk" id="data" target="_blank" rel="noopener">Test data</a>
+      </div>
+      <div class="stage" id="stage"><iframe id="frame" title="Email preview"></iframe></div>
+    </section>
+  </div>
+</main>
+<script>
+(async () => {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const list = await (await fetch('preview/previews.json')).json();
+  const L = document.getElementById('list'), M = document.getElementById('meta'), F = document.getElementById('frame');
+  let cur = 0, last = '';
+  L.innerHTML = list.map((x, i) => `${x.key !== last ? `<div class="grp">${esc((last = x.key))}</div>` : ''}<button type="button" class="item" data-i="${i}"><b>${esc(x.name)}</b><span>${esc(x.variant)}</span></button>`).join('');
+  const fit = () => { try { F.style.height = F.contentDocument.documentElement.scrollHeight + 'px'; } catch (e) { /* cross-origin */ } };
+  F.addEventListener('load', fit);
+  function show(i) {
+    cur = i; const x = list[i];
+    L.querySelectorAll('.item').forEach(b => b.setAttribute('aria-current', +b.dataset.i === i));
+    M.innerHTML = `<dt>SendGrid template</dt><dd><b>${esc(x.key)}</b></dd><dt>Sent to</dt><dd>${esc(x.to)}</dd><dt>Sent when</dt><dd>${esc(x.when)}</dd>
+      <dt>Subject</dt><dd><b>${esc(x.subject)}</b><br><code>${esc(x.subject_tpl)}</code></dd>`;
+    F.src = 'preview/' + x.file; document.getElementById('src').href = 'sendgrid/' + x.key + '.html'; document.getElementById('data').href = 'sendgrid/' + x.data;
+  }
+  L.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) show(+b.dataset.i); });
+  document.querySelector('.seg').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (!b) return;
+    document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    document.getElementById('stage').classList.toggle('m', b.dataset.w === 'm'); setTimeout(fit, 50); });
+  show(0);
+})();
+</script>
+</body>
+</html>

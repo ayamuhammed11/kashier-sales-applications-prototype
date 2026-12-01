@@ -1,0 +1,29 @@
+{
+  "logo_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/img/kashier-logo-email.png",
+  "case_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/cases.html?case=CASE-313",
+  "application_url": "https://ayamuhammed11.github.io/kashier-sales-applications-prototype/sales-applications/application.html?app=APP-24081411",
+  "recipient_first_name": "Nour",
+  "is_rate_change": true,
+  "case_id": "CASE-313",
+  "application_id": "APP-24081411",
+  "merchant_name": "Luxor Heritage Tours",
+  "service_name": "Basata (Online)",
+  "decided_by_name": "Nadia Salah",
+  "decided_by_role": "Sales Manager",
+  "decided_at": "21 Oct 2026, 09:15",
+  "rejected_summary": "the rate change",
+  "decision_comment": "Volume does not support a lower selling rate yet. Ask again after Q1.",
+  "rates": [
+    {
+      "label": "Selling rate",
+      "institution": "",
+      "current": "2.50% + 1.50 EGP",
+      "requested": "2.30% + 1.50 EGP",
+      "published": "2.50% + 1.50 EGP",
+      "rejected": true,
+      "approved": false,
+      "decided_by": "Nadia Salah",
+      "comment": "Ask again after Q1."
+    }
+  ]
+}

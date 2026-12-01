@@ -1,0 +1,57 @@
+[
+  {
+    "key": "sales-rate-rejected",
+    "variant": "New service case",
+    "file": "sales-rate-rejected.html",
+    "data": "sales-rate-rejected.test-data.json",
+    "name": "Sales: rate rejected",
+    "to": "The salesperson who requested the rates",
+    "when": "The Sales Manager or Head of Sales rejects a rate: on a new service case in Waiting Rate Approval (the case goes to Pending Sales Action), or on a Rate Approval Request (the request is Rejected).",
+    "subject": "Rate rejected · CASE-211 · Luxor Heritage Tours",
+    "subject_tpl": "{{#if is_rate_change}}Rate change rejected{{else}}Rate rejected{{/if}} · {{case_id}} · {{merchant_name}}"
+  },
+  {
+    "key": "sales-rate-rejected",
+    "variant": "Rate Approval Request",
+    "file": "sales-rate-rejected--rate-change.html",
+    "data": "sales-rate-rejected--rate-change.test-data.json",
+    "name": "Sales: rate rejected",
+    "to": "The salesperson who requested the rates",
+    "when": "The Sales Manager or Head of Sales rejects a rate: on a new service case in Waiting Rate Approval (the case goes to Pending Sales Action), or on a Rate Approval Request (the request is Rejected).",
+    "subject": "Rate change rejected · CASE-313 · Luxor Heritage Tours",
+    "subject_tpl": "{{#if is_rate_change}}Rate change rejected{{else}}Rate rejected{{/if}} · {{case_id}} · {{merchant_name}}"
+  },
+  {
+    "key": "sales-case-returned",
+    "variant": "Underwriting Review",
+    "file": "sales-case-returned.html",
+    "data": "sales-case-returned.test-data.json",
+    "name": "Sales: case returned by Underwriting",
+    "to": "The salesperson who submitted the case",
+    "when": "Underwriting rejects a case in Underwriting Review, or marks Missing bank requirements on a case in Sent to Bank. Either way the case goes to Pending Sales Action. Any case type.",
+    "subject": "Case returned · CASE-183 · Luxor Heritage Tours",
+    "subject_tpl": "{{#if is_bank_return}}Bank needs more{{else}}Case returned{{/if}} · {{case_id}} · {{merchant_name}}"
+  },
+  {
+    "key": "sales-case-returned",
+    "variant": "Missing bank requirements",
+    "file": "sales-case-returned--bank.html",
+    "data": "sales-case-returned--bank.test-data.json",
+    "name": "Sales: case returned by Underwriting",
+    "to": "The salesperson who submitted the case",
+    "when": "Underwriting rejects a case in Underwriting Review, or marks Missing bank requirements on a case in Sent to Bank. Either way the case goes to Pending Sales Action. Any case type.",
+    "subject": "Bank needs more · CASE-211 · Luxor Heritage Tours",
+    "subject_tpl": "{{#if is_bank_return}}Bank needs more{{else}}Case returned{{/if}} · {{case_id}} · {{merchant_name}}"
+  },
+  {
+    "key": "ops-pending-configuration",
+    "variant": "Card via a bank",
+    "file": "ops-pending-configuration.html",
+    "data": "ops-pending-configuration.test-data.json",
+    "name": "Operations: service to configure",
+    "to": "The Operations team (group address)",
+    "when": "A service case moves to Pending Onboarding Configurations: Approved by bank or Save bank rates (PSP rate request) at Sent to Bank, or UW Approved for BNPL services that skip the bank.",
+    "subject": "To configure · Card (Online) · Luxor Heritage Tours · CASE-211",
+    "subject_tpl": "To configure · {{service_name}} · {{merchant_name}} · {{case_id}}"
+  }
+]

@@ -320,10 +320,31 @@
   const myRates = id => flagged().filter(f => f.id === id && f.approver === ME.tier && !decisionOf(f));
   const mineSvc = id => canDecide() && caseStatus(id) === 'Waiting Rate Approval' && myRates(id).length > 0;
   /* Rate-only changes of an active service. */
+  const clone = o => JSON.parse(JSON.stringify(o));
+  /* Run fn with a proposed setup in place of the live one, so tiers and published rates follow the proposed model and institution. */
+  function withSvc(id, svc, fn) { const keep = S.svc[id]; S.svc[id] = svc; try { return fn(); } finally { S.svc[id] = keep; } }
+  /* The live line a proposed line replaces: by institution for Bank Installments, by position otherwise. */
+  const matchLine = (id, live, line, li) => multiBank(id) ? live.lines.find(x => x.bank === line.bank) || null : live.lines[li] || null;
+  function patchSvc(svc, p) {
+    if (p.type === 'svc') { Object.keys(svc).forEach(k => delete svc[k]); Object.assign(svc, clone(p.svc)); }
+    else if (p.type === 'rate') { const l = svc.lines[p.li || 0]; if (l) { l.rates[p.key] = { rate: String(p.rate), fee: String(p.fee) }; l.custom = true; } }
+    else if (p.type === 'ops') svc.ops = p.ops.slice(); else if (p.type === 'notes') svc.notes = p.notes; else if (p.type === 'cur' || p.type === 'currencies') svc.currencies = p.list.slice();
+  }
   const updRates = u => (u.patches || []).filter(p => p.type === 'rate');
   const rateOnly = u => updRates(u).length > 0 && updRates(u).length === (u.patches || []).length;
   function updFlags(u) {
     const svc = S.svc[u.service]; if (!svc) return [];
+    const sp = (u.patches || []).find(p => p.type === 'svc');
+    if (sp) {   // a change of the whole setup: every new or changed rate, checked against the proposed setup
+      const id = u.service, live = sp.was || svc;
+      return withSvc(id, sp.svc, () => [].concat(...sp.svc.lines.map((line, li) => { const o = matchLine(id, live, line, li);
+        return tiersFor(id, line).map(t => {
+          const sel = line.rates[t.key] || {}, cur = (o && o.rates[t.key]) || {};
+          if (sel.rate === '' || sel.rate == null || (o && String(sel.rate) === String(cur.rate) && String(sel.fee) === String(cur.fee))) return null;
+          const v = verdict(id, line, t);
+          return { p: sp, key: li + '::' + t.key, t, line, sel: { rate: sel.rate, fee: sel.fee }, cur, pub: v.p, approver: v.tier === 'head' ? 'Head of Sales' : v.tier === 'manager' ? 'Sales Manager' : null };
+        }).filter(Boolean); })));
+    }
     return updRates(u).map(p => {
       const line = svc.lines[p.li || 0]; if (!line) return null;
       const t = tiersFor(u.service, line).find(x => x.key === p.key); if (!t) return null;
@@ -337,10 +358,7 @@
   const myUpdRates = u => canDecide() && u.status === 'Waiting Rate Approval' ? updNeeds(u).filter(f => f.approver === ME.tier && !(u.decisions || {})[f.key]) : [];
   function applyUpd(u) {
     const svc = S.svc[u.service]; if (!svc) return;
-    (u.patches || []).forEach(p => {
-      if (p.type === 'rate') { const l = svc.lines[p.li || 0]; p.was = Object.assign({}, l.rates[p.key] || {}); l.rates[p.key] = { rate: String(p.rate), fee: String(p.fee) }; l.custom = true; }
-      else if (p.type === 'ops') svc.ops = p.ops.slice(); else if (p.type === 'notes') svc.notes = p.notes; else if (p.type === 'cur') svc.currencies = p.list.slice();
-    });
+    (u.patches || []).forEach(p => { if (p.type === 'svc') p.was = clone(svc); else if (p.type === 'rate') p.was = Object.assign({}, (svc.lines[p.li || 0] || { rates: {} }).rates[p.key] || {}); patchSvc(svc, p); });
   }
   function decideUpd(u, f, decision, comment) {
     u.decisions = u.decisions || {}; u.decisions[f.key] = { decision, by: ME.name, role: ME.role, comment: comment || '', at: nowStr() };
@@ -1343,7 +1361,7 @@ ${docNo(n)}
       caseDr.api.setTitle(`${esc(label(id))}`, `${esc(c.caseId || '')} · ${esc(S.merchant.name)}`);
       caseDr.api.body.innerHTML = `<div class="cd-top"><div class="cd-st">${uwAct ? statusBtn(uc, !uwCanAct()) : caseChip(id)}<span class="cid">${esc(c.caseId || '')}</span><span class="tag info">${chOf(id)}</span><span class="sp"></span>${act}${uwAct && EXPORT_FROM.includes(uc.ustatus) && !isBnplId(id) ? `<button type="button" class="btn btn-outline btn-sm" data-cd="export">${icon('download', 'ic')}Export data sheet</button>` : ''}</div><p class="case-n">${note}</p>${st === 'Bank Submission' ? waitBox(id) : ''}${st === 'Rejected' ? rejectBox(id) + (isUW() ? '' : '<div><button type="button" class="btn btn-primary btn-sm" data-cd="fix">Review and resubmit</button></div>') : ''}</div>
         <div class="cd-tabs" role="tablist" aria-label="Case sections"><button type="button" role="tab" aria-selected="${caseDr.tab === 'details'}" data-cdt="details">Details</button>${extraTabs(id, caseDr.tab)}<button type="button" role="tab" aria-selected="${caseDr.tab === 'log'}" data-cdt="log">Activity log<span class="c">${S.log.filter(e => e.id === id || !e.id).length}</span></button></div>
-        ${caseDr.tab === 'cm' || caseDr.tab === 'docs' ? extraBody(id, caseDr.tab) : caseDr.tab === 'log' ? `<section class="cd-s">${caseLogHTML(id)}</section>` : `${trackOf(id) ? `<section class="cd-s"><h3 class="sub-h">Progress</h3>${trackOf(id)}</section>` : ''}
+        ${caseDr.tab === 'cm' ? extraBody(id, caseDr.tab) : caseDr.tab === 'log' ? `<section class="cd-s">${caseLogHTML(id)}</section>` : `${trackOf(id) ? `<section class="cd-s"><h3 class="sub-h">Progress</h3>${trackOf(id)}</section>` : ''}
         <section class="cd-s"><h3 class="sub-h">Service details</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(c.caseId || '')}</dd><dt>Service</dt><dd>${esc(nmOf(id))} · ${esc(SVC_HINT[nmOf(id)])}</dd><dt>Channel</dt><dd>${chOf(id)}</dd><dt>Model</dt><dd>${esc(svc.model)}</dd>
           ${needsBank(id) ? `<dt>Financial institution</dt><dd>${banks.length ? banks.map(esc).join(', ') : 'Not chosen'}</dd>` : ''}
           ${isInst(id) ? `<dt>Installment plans</dt><dd>${svc.lines.filter(l => l.bank).map(l => `${esc(l.bank)}: ${esc(plansLine(l))}`).join('<br>') || 'Not chosen'}</dd>` : ''}${isCard(id) ? `<dt>Currencies and operations</dt><dd>${esc(optsSummary(id))}</dd>` : ''}${svc.notes && svc.notes.trim() ? `<dt>Notes</dt><dd>${esc(svc.notes)}</dd>` : ''}
@@ -1507,7 +1525,7 @@ ${docNo(n)}
       caseDr.api.setTitle('POS terminals request', `${esc(t.caseId)} · ${esc(S.merchant.name)}`);
       caseDr.api.body.innerHTML = `<div class="cd-top"><div class="cd-st">${termChip(t)}<span class="cid">${esc(t.caseId)}</span><span class="tag info">TERMINALS</span><span class="sp"></span>${acts}</div><p class="case-n">${note}</p>${rej ? termRejectBox(t) + (uw ? '' : '<div><button type="button" class="btn btn-primary btn-sm" data-cd="tfix">Edit and resubmit</button></div>') : ''}</div>
         <div class="cd-tabs" role="tablist" aria-label="Case sections"><button type="button" role="tab" aria-selected="${tab === 'details'}" data-cdt="details">Details</button>${extraTabs(key, tab)}<button type="button" role="tab" aria-selected="${tab === 'log'}" data-cdt="log">Activity log<span class="c">${S.log.filter(e => e.id === key || !e.id).length}</span></button></div>
-        ${tab === 'cm' || tab === 'docs' ? extraBody(key, tab) : tab === 'log' ? `<section class="cd-s">${caseLogHTML(key)}</section>` : `<section class="cd-s"><h3 class="sub-h">Request</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(t.caseId)}</dd><dt>Type</dt><dd>POS terminals</dd><dt>Number of terminals</dt><dd>${t.qty}</dd><dt>Terminal type</dt><dd>${esc(t.type || 'Not set')}</dd><dt>Locations</dt><dd>${locsOf(t).length ? locsOf(t).map(locHTML).join('<br>') : 'Not set'}</dd>${t.note ? `<dt>Notes</dt><dd>${esc(t.note)}</dd>` : ''}<dt>Application</dt><dd>${appLink()}</dd><dt>Requested by</dt><dd>${esc(t.by)} (${esc(t.role)})</dd><dt>Requested on</dt><dd>${esc(whenStr(t.at))}</dd>${t.decision ? `<dt>Approved by</dt><dd>${esc(t.decision.by)} · ${esc(whenStr(t.decision.at))}</dd>` : ''}</dl></section>`}`;
+        ${tab === 'cm' ? extraBody(key, tab) : tab === 'log' ? `<section class="cd-s">${caseLogHTML(key)}</section>` : `<section class="cd-s"><h3 class="sub-h">Request</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(t.caseId)}</dd><dt>Type</dt><dd>POS terminals</dd><dt>Number of terminals</dt><dd>${t.qty}</dd><dt>Terminal type</dt><dd>${esc(t.type || 'Not set')}</dd><dt>Locations</dt><dd>${locsOf(t).length ? locsOf(t).map(locHTML).join('<br>') : 'Not set'}</dd>${t.note ? `<dt>Notes</dt><dd>${esc(t.note)}</dd>` : ''}<dt>Application</dt><dd>${appLink()}</dd><dt>Requested by</dt><dd>${esc(t.by)} (${esc(t.role)})</dd><dt>Requested on</dt><dd>${esc(whenStr(t.at))}</dd>${t.decision ? `<dt>Approved by</dt><dd>${esc(t.decision.by)} · ${esc(whenStr(t.decision.at))}</dd>` : ''}</dl></section>`}`;
       const b = caseDr.api.body;
       b.querySelectorAll('[data-cdt]').forEach(x => { x.onclick = () => { caseDr.tab = x.dataset.cdt; draw(); b.scrollTop = 0; }; });
       const on = (sel, fn) => { const x = b.querySelector(sel); if (x) x.onclick = fn; };
@@ -1534,7 +1552,7 @@ ${docNo(n)}
       const tab = caseDr.tab;
       caseDr.api.body.innerHTML = `<div class="cd-top"><div class="cd-st">${uc ? statusBtn(uc, !uwCanAct()) : kycChip(k)}<span class="cid">${esc(k.caseId)}</span><span class="tag info">${isPayCase(k) ? 'Payout' : 'KYC'}</span>${kycPill(k)}<span class="sp"></span>${acts}</div><p class="case-n">${note}</p>${rej ? kycRejectBox(k) + (uw ? '' : '<div><button type="button" class="btn btn-primary btn-sm" data-cd="kfix">Edit and resubmit</button></div>') : ''}</div>
         <div class="cd-tabs" role="tablist" aria-label="Case sections"><button type="button" role="tab" aria-selected="${tab === 'details'}" data-cdt="details">Details</button>${extraTabs(key, tab)}<button type="button" role="tab" aria-selected="${tab === 'log'}" data-cdt="log">Activity log<span class="c">${S.log.filter(e => e.id === key || !e.id).length}</span></button></div>
-        ${tab === 'cm' || tab === 'docs' ? extraBody(key, tab) : tab === 'log' ? `<section class="cd-s">${caseLogHTML(key)}</section>` : `${isPayCase(k) ? `<section class="cd-s"><h3 class="sub-h">Payout method details</h3>${payDetailsHTML(k.payouts || S.payouts, k.payouts ? k.primary : S.primary)}</section>` : `<section class="cd-s"><h3 class="sub-h">${k.isNew ? 'Submitted details' : 'Requested changes'}</h3>${k.isNew ? '<p class="hint" style="margin:0">First submission of the application: there are no earlier values.</p>' : ''}${chgTable(k.changes, k.isNew ? 'Submitted' : 'Requested', k.isNew)}</section>`}${isPayCase(k) ? `<section class="cd-s"><h3 class="sub-h">Merchant confirmation ${payTag()}</h3>${payConfirmHTML()}</section>` : ''}
+        ${tab === 'cm' ? extraBody(key, tab) : tab === 'log' ? `<section class="cd-s">${caseLogHTML(key)}</section>` : `${isPayCase(k) ? `<section class="cd-s"><h3 class="sub-h">Payout method details</h3>${payDetailsHTML(k.payouts || S.payouts, k.payouts ? k.primary : S.primary)}</section>` : `<section class="cd-s"><h3 class="sub-h">${k.isNew ? 'Submitted details' : 'Requested changes'}</h3>${k.isNew ? '<p class="hint" style="margin:0">First submission of the application: there are no earlier values.</p>' : ''}${chgTable(k.changes, k.isNew ? 'Submitted' : 'Requested', k.isNew)}</section>`}${isPayCase(k) ? `<section class="cd-s"><h3 class="sub-h">Merchant confirmation ${payTag()}</h3>${payConfirmHTML()}</section>` : ''}
         <section class="cd-s"><h3 class="sub-h">Case details</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(k.caseId)}</dd><dt>Type</dt><dd>${kycTitle(k)}</dd><dt>Application</dt><dd>${appLink()}</dd><dt>Requested by</dt><dd>${esc(k.by)} (${esc(k.role)})</dd><dt>Requested on</dt><dd>${esc(whenStr(k.at))}</dd>${k.decision ? `<dt>Approved by</dt><dd>${esc(k.decision.by)} · ${esc(whenStr(k.decision.at))}</dd>` : ''}</dl></section>`}`;
       const b = caseDr.api.body;
       b.querySelectorAll('[data-cdt]').forEach(t => { t.onclick = () => { caseDr.tab = t.dataset.cdt; draw(); b.scrollTop = 0; }; });
@@ -1562,6 +1580,68 @@ ${docNo(n)}
     scan(S); try { scan(JSON.parse(localStorage.getItem('sa-dir-final') || 'null')); Object.values(JSON.parse(localStorage.getItem('kashierUwDemoApps') || '{}')).forEach(scan); } catch (e) { /* storage unavailable */ }
     return 'CASE-' + String(m + 1).padStart(3, '0');
   }
+  /* Every field of a service that can change on a live service, compared one by one. Only rate changes on the same setup
+     (same model, institutions, plans, options) stay a rate change; anything else sends the whole proposed setup as one patch. */
+  const REQ_L = { volume: ['Expected monthly volume', 'egp'], orders: ['Expected orders per month', 'n'], ticket: ['Average ticket size', 'egp'], minTicket: ['Minimum ticket size', 'egp'], maxTicket: ['Maximum ticket size', 'egp'] };
+  const listTxt = a => a && a.length ? a.slice().sort().join(', ') : 'None';
+  const rateModeTxt = c => c.model === 'PSP' && c.rateMode === 'request' ? 'Requested from the bank' : 'Pricing rules';
+  function diffSvc(id, a, b) {
+    const changes = [], rateP = []; let structural = false;
+    const add = (label, from, to) => { changes.push({ label, from, to }); structural = true; };
+    if (a.model !== b.model) add('Model', `${a.model} - ${chOf(id)}`, `${b.model} - ${chOf(id)}`);
+    if (rateModeTxt(a) !== rateModeTxt(b)) add('Rates', rateModeTxt(a), rateModeTxt(b));
+    if (rateModeTxt(b) !== 'Pricing rules') { const ra = Object.assign({}, REQ0, a.req || {}), rb = Object.assign({}, REQ0, b.req || {}), f = (k, v) => REQ_L[k][1] === 'egp' ? fmtEGP(v) : fmtNum(v);
+      Object.keys(REQ_L).forEach(k => { if (String(ra[k]) !== String(rb[k])) add(REQ_L[k][0], f(k, ra[k]), f(k, rb[k])); }); }
+    if (multiBank(id)) {
+      a.lines.forEach(l => { if (l.bank && !b.lines.some(x => x.bank === l.bank)) add('Institution removed', l.bank, 'Removed'); });
+      b.lines.forEach(l => { if (l.bank && !a.lines.some(x => x.bank === l.bank)) add('Institution added', 'None', l.bank); });
+    }
+    b.lines.forEach((l, li) => {
+      const o = matchLine(id, a, l, li), ai = o ? a.lines.indexOf(o) : -1, pre = needsBank(id) && l.bank ? l.bank + ' · ' : '';
+      if (o && !multiBank(id) && needsBank(id) && o.bank !== l.bank) add('Financial institution', o.bank || 'None', l.bank || 'None');
+      if (o && isInst(id) && plansLine(o) !== plansLine(l)) add(`Installment plans · ${l.bank}`, plansLine(o), plansLine(l));
+      if (o && !!o.adv !== !!l.adv) add(pre + 'Advanced rates', o.adv ? 'On' : 'Off', l.adv ? 'On' : 'Off');
+      const tb = withSvc(id, b, () => tiersFor(id, l));
+      tb.forEach(t => {
+        const nv = l.rates[t.key] || {}, ov = (o && o.rates[t.key]) || {}, set = v => v.rate !== '' && v.rate != null;
+        if (!set(nv) && !set(ov)) return;
+        if (set(nv) && set(ov) && +nv.rate === +ov.rate && +nv.fee === +ov.fee) return;
+        changes.push({ label: pre + t.label, from: rateTxt(ov), to: set(nv) ? rateTxt(nv) : 'From the bank' });
+        if (o && set(nv)) rateP.push({ type: 'rate', li: ai, key: t.key, rate: nv.rate, fee: nv.fee }); else structural = true;
+      });
+      if (o) withSvc(id, a, () => tiersFor(id, o)).forEach(t => { const v = o.rates[t.key]; if (!tb.some(x => x.key === t.key) && v && v.rate !== '' && v.rate != null) add(pre + t.label, rateTxt(v), 'Removed'); });
+    });
+    if (isCard(id)) {
+      const cu = c => c.model === 'PF' ? ['EGP'] : (c.currencies || []);
+      if (listTxt(cu(a)) !== listTxt(cu(b))) add('Accepted currencies', listTxt(cu(a)), listTxt(cu(b)));
+      if (listTxt(a.ops) !== listTxt(b.ops)) add('Advanced operations', listTxt(a.ops), listTxt(b.ops));
+    }
+    if ((a.notes || '').trim() !== (b.notes || '').trim()) add('Notes', (a.notes || '').trim() || 'None', (b.notes || '').trim() || 'None');
+    return { changes, patches: !changes.length ? [] : structural ? [{ type: 'svc', svc: clone(b) }] : rateP };
+  }
+  /* The setup a Sales user starts editing from: the live setup, with the changes of the open update on top. */
+  function liveBase(id, prev) { const c = clone(S.svc[id]); ((prev && prev.patches) || []).forEach(p => patchSvc(c, p)); return c; }
+  /* Create, update or cancel the Service Update / Rate Approval Request case of a live service. */
+  function saveUpd(id, prev, r, comment) {
+    const since = new Date(CLOCK).toISOString();
+    let u = prev && updById(prev.key);
+    if (!r.patches.length) {
+      if (u) { u.status = 'Canceled'; u.since = since; log(`canceled the update of the ${label(id)} service`, 'x', 'All changes were undone', u.key); rerender(); toast(`${u.caseId} canceled. The service keeps its current setup.`); }
+      return;
+    }
+    const had = !!u;
+    if (u) { Object.assign(u, { patches: r.patches, changes: r.changes, comment, status: 'Underwriting Review', since, decisions: {}, commentBy: ME.name, commentAt: nowStr() }); delete u.reject; log(`resubmitted the ${rateOnly(u) ? 'rate change' : 'update'} of the ${label(id)} service`, 'send', chgLog(r.changes), u.key); }
+    else {
+      S.updates = S.updates || []; const n = S.updates.reduce((m, x) => Math.max(m, x.n || 0), 0) + 1;
+      u = { n, key: 'upd:' + n, caseId: nextCaseId(), status: 'Underwriting Review', service: id, patches: r.patches, changes: r.changes, comment, commentBy: ME.name, commentAt: nowStr(), decisions: {}, by: ME.name, role: ME.role, at: nowStr(), since };
+      S.updates.push(u); log(`requested ${rateOnly(u) ? 'a rate change' : 'an update'} of the ${label(id)} service`, 'send', chgLog(r.changes), u.key);
+    }
+    // Rates below the published rate (or any rate-only change) go to the approvers first.
+    u.approvers = updTiers(u); if (u.approvers.length) { u.status = 'Waiting Rate Approval'; emailApprovers(u.key, u.approvers, u.caseId); }
+    rerender(); toast(u.status === 'Waiting Rate Approval' ? `${u.caseId} ${had ? 'updated' : 'created'}. ${rateOnly(u) ? 'The new rates apply once the ' + u.approvers.join(' and the ') + (u.approvers.length > 1 ? ' approve them.' : ' approves them.') : 'It goes to the Underwriting team once the rates are approved.'}` : `${u.caseId} ${had ? 'updated' : 'created'}. The changes apply once the Underwriting team approves them.`);
+  }
+  /* Edit a live service: the full service setup (V.liveEditor, on the application page), or the short rates form elsewhere. */
+  const editLive = (id, prev) => V.liveEditor ? V.liveEditor(id, prev) : openEditLive(id, prev);
   function openEditLive(id, prev) {
     const svc = S.svc[id], card = isCard(id), was = (prev && prev.patches) || [];
     const pr = (li, key) => was.find(x => x.type === 'rate' && (x.li || 0) === li && x.key === key);
@@ -1594,19 +1674,7 @@ ${docNo(n)}
       api.foot.querySelector('[data-n]').onclick = () => api.close();
       y.onclick = () => {
         const r = collect(); if (r.bad || (!r.patches.length && !prev)) return;
-        const comment = b.querySelector('#euc').value.trim(), since = new Date(CLOCK).toISOString();
-        let u = prev && updById(prev.key);
-        if (u && !r.patches.length) { u.status = 'Canceled'; u.since = since; log(`canceled the update of the ${label(id)} service`, 'x', 'All changes were undone', u.key); api.close(); rerender(); toast(`${u.caseId} canceled. The service keeps its current setup.`); return; }
-        const had = !!u;
-        if (u) { Object.assign(u, { patches: r.patches, changes: r.changes, comment, status: 'Underwriting Review', since, decisions: {}, commentBy: ME.name, commentAt: nowStr() }); delete u.reject; log(`resubmitted the ${rateOnly(u) ? 'rate change' : 'update'} of the ${label(id)} service`, 'send', chgLog(r.changes), u.key); }
-        else {
-          S.updates = S.updates || []; const n = S.updates.reduce((m, x) => Math.max(m, x.n || 0), 0) + 1;
-          u = { n, key: 'upd:' + n, caseId: nextCaseId(), status: 'Underwriting Review', service: id, patches: r.patches, changes: r.changes, comment, commentBy: ME.name, commentAt: nowStr(), decisions: {}, by: ME.name, role: ME.role, at: nowStr(), since };
-          S.updates.push(u); log(`requested ${rateOnly(u) ? 'a rate change' : 'an update'} of the ${label(id)} service`, 'send', chgLog(r.changes), u.key);
-        }
-        // Rates below the published rate (or any rate-only change) go to the approvers first.
-        u.approvers = updTiers(u); if (u.approvers.length) { u.status = 'Waiting Rate Approval'; emailApprovers(u.key, u.approvers, u.caseId); }
-        api.close(); rerender(); toast(u.status === 'Waiting Rate Approval' ? `${u.caseId} ${had ? 'updated' : 'created'}. ${rateOnly(u) ? 'The new rates apply once the ' + u.approvers.join(' and the ') + (u.approvers.length > 1 ? ' approve them.' : ' approves them.') : 'It goes to the Underwriting team once the rates are approved.'}` : `${u.caseId} ${had ? 'updated' : 'created'}. The changes apply once the Underwriting team approves them.`);
+        const comment = b.querySelector('#euc').value.trim(); api.close(); saveUpd(id, prev, r, comment);
       };
     } });
   }
@@ -1642,13 +1710,13 @@ ${docNo(n)}
       const tab = caseDr.tab;
       caseDr.api.body.innerHTML = `<div class="cd-top"><div class="cd-st">${uc ? statusBtn(uc, !uwCanAct()) : updChip(u)}${ro1 ? '' : `<span class="cid">${esc(u.caseId)}</span><span class="tag info">${chOf(u.service)}</span>`}<span class="sp"></span>${acts}</div><p class="case-n">${note}</p>${rej ? `<div class="rj-box">${icon('xcircle', 'ic-16')}<div><b>Rejected by ${u.reject && u.reject.source === 'approver' ? esc(u.reject.by) + ' (' + esc(u.reject.role) + ')' : 'the Underwriting team'}</b>${u.reject && u.reject.comment ? `<p>${linkCases(u.reject.comment)}</p>` : ''}<p class="rj-h">Edit the changes and resubmit, or cancel the update.</p></div></div>${uw ? '' : '<div><button type="button" class="btn btn-primary btn-sm" data-cd="ufix">Edit and resubmit</button></div>'}` : ''}</div>
         <div class="cd-tabs" role="tablist" aria-label="Case sections"><button type="button" role="tab" aria-selected="${tab === 'details'}" data-cdt="details">Details</button>${extraTabs(key, tab)}<button type="button" role="tab" aria-selected="${tab === 'log'}" data-cdt="log">Activity log<span class="c">${S.log.filter(e => e.id === key || !e.id).length}</span></button></div>
-        ${tab === 'cm' || tab === 'docs' ? extraBody(key, tab) : tab === 'log' ? `<section class="cd-s">${caseLogHTML(key)}</section>` : `${updNeeds(u).length ? `<section class="cd-s"><h3 class="sub-h">${wra ? 'Rates to approve' : 'Rates'}</h3>${updRatesTable(u)}</section>` : ''}${ro1 ? '' : `<section class="cd-s"><h3 class="sub-h">Requested changes</h3>${chgTable(u.changes)}</section>`}
+        ${tab === 'cm' ? extraBody(key, tab) : tab === 'log' ? `<section class="cd-s">${caseLogHTML(key)}</section>` : `${updNeeds(u).length ? `<section class="cd-s"><h3 class="sub-h">${wra ? 'Rates to approve' : 'Rates'}</h3>${updRatesTable(u)}</section>` : ''}${ro1 ? '' : `<section class="cd-s"><h3 class="sub-h">Requested changes</h3>${chgTable(u.changes)}</section>`}
         <section class="cd-s"><h3 class="sub-h">Case details</h3><dl class="dl"><dt>Case ID</dt><dd>${esc(u.caseId)}</dd><dt>Type</dt><dd>${ro1 ? 'Rate Approval Request' : 'Service Update'}</dd><dt>Service</dt><dd>${esc(label(u.service))}</dd>${u.approvers && u.approvers.length ? `<dt>Approvers</dt><dd>${u.approvers.map(t => `${esc(personFor(t).name)} (${esc(t)})`).join('<br>')}</dd>` : ''}<dt>Application</dt><dd>${appLink()}</dd><dt>Requested by</dt><dd>${esc(u.by)} (${esc(u.role)})</dd><dt>Requested on</dt><dd>${esc(whenStr(u.at))}</dd>${u.comment && !ro1 ? `<dt>Reason</dt><dd>${esc(u.comment)}</dd>` : ''}${uc ? `<dt>Assigned to</dt><dd>${esc(uc.assignee || 'Not assigned')}</dd>` : ''}${u.decision ? `<dt>Approved by</dt><dd>${esc(u.decision.by)} · ${esc(whenStr(u.decision.at))}</dd>` : ''}</dl></section>`}`;
       const b = caseDr.api.body;
       b.querySelectorAll('[data-cdt]').forEach(t => { t.onclick = () => { caseDr.tab = t.dataset.cdt; draw(); b.scrollTop = 0; }; });
       const on = (sel, fn) => { const x = b.querySelector(sel); if (x) x.onclick = fn; };
       on('[data-cd=ucancel]', () => confirmBox({ title: 'Cancel this service update?', body: `${esc(u.caseId)} is canceled and none of its changes are applied. The service keeps its current setup.`, ok: 'Cancel update', danger: true }).then(ok => { if (!ok) return; u.status = 'Canceled'; log(`canceled the update of the ${label(u.service)} service`, 'x', '', key); rerender(); toast(`${u.caseId} canceled`); }));
-      on('[data-cd=ufix]', () => { caseDr.api.close(true); openEditLive(u.service, u); });
+      on('[data-cd=ufix]', () => { caseDr.api.close(true); editLive(u.service, u); });
       on('[data-cd=uall]', () => { const l = myUpdRates(u); l.forEach(f => decideUpd(u, f, 'approved')); rerender(); toast(`${l.length} rates approved`); });
       b.querySelectorAll('[data-ud-ok]').forEach(x => { x.onclick = () => { const f = updNeeds(u).find(y => y.key === x.dataset.udOk); if (f) { decideUpd(u, f, 'approved'); rerender(); toast(`Rate approved: ${f.t.label}`); } }; });
       b.querySelectorAll('[data-ud-rej]').forEach(x => { x.onclick = () => { const f = updNeeds(u).find(y => y.key === x.dataset.udRej); if (f) openUpdReject(u, f); }; });
@@ -1898,8 +1966,8 @@ ${docNo(n)}
       } });
   }
   /* The extra tabs of every case drawer: Documents (when the role may view or add) and Comments. */
-  const extraTabs = (key, tab) => { const p = docPerm(); return `${p.view || p.add ? `<button type="button" role="tab" aria-selected="${tab === 'docs'}" data-cdt="docs">Documents<span class="c">${caseDocCount(key)}</span></button>` : ''}<button type="button" role="tab" aria-selected="${tab === 'cm'}" data-cdt="cm">Comments<span class="c">${caseCms(key).length}</span></button>`; };
-  const extraBody = (key, tab) => tab === 'cm' ? caseCmHTML(key) : caseDocsHTML(key);
+  const extraTabs = (key, tab) => `<button type="button" role="tab" aria-selected="${tab === 'cm'}" data-cdt="cm">Comments<span class="c">${caseCms(key).length}</span></button>`;
+  const extraBody = (key, tab) => caseCmHTML(key);
   function commentsSection() {
     if (!submitted()) return '';   // available only after the first submission
     const ts = t => { const d = Date.parse(t); return isNaN(d) ? 0 : d; };
@@ -2021,7 +2089,7 @@ ${docNo(n)}
     openUpd: d => { const u = updById(d.id); u && openUpdCase(u); return false; },
     caseRef: d => { openCaseRef(d.c); return false; },
     appNav: () => { if (caseDr && caseDr.api) caseDr.api.close(true); try { const q = new URLSearchParams(location.search); q.delete('case'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); } catch (e) { /* no history */ } scrollTo(0, 0); return false; },
-    editLive: d => { if (canEditLive() && S.svc[d.id]) openEditLive(d.id, openUpdOf(d.id)); return false; },
+    editLive: d => { if (canEditLive() && S.svc[d.id]) editLive(d.id, openUpdOf(d.id)); return false; },
     kycApprove: d => { const k = kycById(d.id); k && kycApprove(k); },
     kycReject: d => { const k = kycById(d.id); k && kycReject(k); return false; },
     kycFix: d => { const k = kycById(d.id); k && openEditGeneral(k); return false; },
@@ -2227,6 +2295,6 @@ ${docNo(n)}
     servicesIssues, svcIssues, svcState, lineIssues, documentsIssues, payoutsIssues, contractsIssues, checklist, openItems, hasCh,
     termsBlock, commentsSection, draftHead, appStatus, appChip, headTop, headActions, caseChip, caseStatus, hasRejectedCase, submitted, isEdit, canEditApp, newIds, startAdding, merchantFields, legalFields, criteriaFields, documentsSection, payoutSection, contractsSection, checklistHTML,
     cardOptions, optsSummary, modelSelect, bankSelect, canAddInst, moneyInputs, moneyParts, sourceHTML, pricingBtnHTML, pricingMissing, openPricing, openJustify, continueFromServices,
-    openServiceSetup, beginSetup, cancelSetup, stepperHTML, addService, removeService, readOnlyView, returnedBanner, popover, closePop, drawer, modal, confirmBox, log, openSubmit, openCaseIn, statusBtn, statusMenu, get ME() { return ME; }
+    openServiceSetup, beginSetup, diffSvc, liveBase, saveUpd, openUpdOf, clone, cancelSetup, stepperHTML, addService, removeService, readOnlyView, returnedBanner, popover, closePop, drawer, modal, confirmBox, log, openSubmit, openCaseIn, statusBtn, statusMenu, get ME() { return ME; }
   };
 })();

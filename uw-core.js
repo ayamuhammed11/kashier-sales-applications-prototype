@@ -444,6 +444,7 @@ window.UW = (function () {
     else if (p.type === 'ops') sv.ops = p.ops.slice();
     else if (p.type === 'notes') sv.notes = p.notes;
     else if (p.type === 'currencies') sv.currencies = p.list.slice();
+    else if (p.type === 'svc') s.svc[sid] = JSON.parse(JSON.stringify(p.svc));   // a change of the whole setup (model, institutions, plans, rates, options)
   }
   function approveUpdate(c) {
     const s = stateFor(c.appId), u = s && updOf(s, c); if (!u) return false;
